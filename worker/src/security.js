@@ -1,6 +1,12 @@
 /* worker/src/security.js — URL 리더 보안·수집 안전선
  * - SSRF 차단: http/https만, 사용자정보·비표준 포트 금지, 사설/루프백/링크로컬/메타데이터 CIDR 차단(IPv4·IPv6)
+ *   IPv6는 ::ffff:·NAT64(64:ff9b::/96)·6to4(2002::/16)·Teredo(2001:0000::/32)에 내장된 IPv4도 검사한다.
  * - 호스트명은 DoH(cloudflare-dns.com)로 A/AAAA를 미리 풀어 같은 규칙 적용, 리다이렉트 최대 3회마다 재검증
+ * - [한계 — DNS rebinding TOCTOU] DoH 확인은 fetch 전에 한 번일 뿐이고, 이어지는 fetch(current)가 호스트명을
+ *   다시 해석해 연결한다. Workers fetch API에는 '해석한 IP로 고정 연결'하는 옵션이 없어, TTL 0 도메인이
+ *   DoH에는 공인 IP를, 실제 연결 시점에는 사설·메타데이터 IP를 주는 경우 이 코드만으로는 막지 못한다.
+ *   이 레포는 Workers 플랫폼의 사설·링크로컬 egress 차단에 의존하며, 실제 Cloudflare 런타임에서의 동작은
+ *   아직 검증하지 않았다(로컬·모의 테스트만 통과). 자세한 내용은 README 4·8절.
  * - 응답 2 MB 상한(스트림 중단) · 8초 타임아웃 · text/html만 · 본문 12,000자 상한
  * - robots.txt / X-Robots-Tag / meta robots(noai·noindex) 존중
  * - HTMLRewriter 스트리밍 본문 추출(Cloudflare 런타임) + 순수 JS 폴백(Node 테스트·비지원 환경용)
@@ -104,6 +110,15 @@ export function isPrivateIPv6(ip) {
   }
   if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) {
     return isPrivateIPv4(((g[6] << 16) + g[7]) >>> 0); // NAT64 64:ff9b::/96
+  }
+  if (g[0] === 0x2002) {
+    return isPrivateIPv4(((g[1] << 16) + g[2]) >>> 0); // 6to4 2002::/16 — 내장 IPv4(g[1]:g[2])
+  }
+  if (g[0] === 0x2001 && g[1] === 0x0000) {
+    // Teredo 2001:0000::/32 — 서버 IPv4(g[2]:g[3]) · 클라이언트 IPv4(g[6]:g[7] XOR 0xffff)
+    const server = ((g[2] << 16) + g[3]) >>> 0;
+    const client = (((g[6] ^ 0xffff) << 16) + (g[7] ^ 0xffff)) >>> 0;
+    return isPrivateIPv4(server) || isPrivateIPv4(client);
   }
   if ((g[0] & 0xfe00) === 0xfc00) return true; // fc00::/7
   if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10
@@ -283,6 +298,8 @@ export async function fetchWithGuards(rawUrl, opts = {}) {
       assertPublicIps(host, ips);
     }
 
+    // NOTE(TOCTOU): 위 DoH 검사 이후 fetchImpl이 호스트명을 다시 해석한다. 표준 fetch로는 해석된 IP에
+    // 연결을 고정할 수 없어 DNS rebinding을 완전히 막지 못한다 — Workers 플랫폼 egress 차단에 의존(상단 주석·README).
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     let res;

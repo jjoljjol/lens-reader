@@ -33,7 +33,9 @@ OPENROUTER_MODEL = "openai/gpt-4o-mini"
 # 예: "https://url-lens-reader.pages.dev"   (커스텀 도메인 reader.aicelllab.com은 2027-01-05 이후 보류 — 넣지 않는다)
 ALLOWED_ORIGINS = ""
 # 로컬 개발(http://localhost:*, http://127.0.0.1:*) Origin 허용 여부
-ALLOW_LOCAL_ORIGINS = "true"
+# 운영 기본값은 "false". 로컬 개발(`scripts/dev-server.mjs`)에서만 "true"로 켜서 쓴다(dev-server가 직접 지정).
+# POST API는 Origin 헤더가 없는 요청을 거부하므로, 운영에서는 반드시 정적 페이지(같은 오리진)나 ALLOWED_ORIGINS에 등록된 오리진에서만 호출할 수 있다.
+ALLOW_LOCAL_ORIGINS = "false"
 # 일일 Workers AI 예산 상한 (Neurons 추정치). 초과 시 무료 경로를 닫고 BYO 키를 안내한다.
 DAILY_NEURON_BUDGET = "8000"
 # AI 호출 1회당 추정 Neurons (모델·프롬프트 길이에 따라 다름 — 1주차 실측으로 교체)
@@ -47,10 +49,13 @@ BLOCKED_DOMAINS = ""
 [ai]
 binding = "AI"
 
-# ── KV: fact/렌더 24h 캐시 · 일일 예산 카운터 · 레이트리밋 · 도메인 차단 목록 ──
+# ── KV: 일일 AI 예산 카운터 · (Cache API 미지원 환경에서만) 레이트리밋 카운터·24h 캐시 ──
 # KV Free: 읽기 10만/일 · 쓰기 1,000/일 · 저장 1GB
+# 운영(Workers)에서는 레이트리밋 카운터와 fact/render 24h 캐시를 Cache API(caches.default)에 넣어 KV 쓰기를
+# 일일 예산 카운터(Workers AI 호출당 1회) 정도로 줄인다. Cache API는 콜로 단위라 전역 원자성은 없고,
+# KV get→put도 원자적이지 않다 — 정확한 전역 원자 카운터가 필요하면 Durable Object로 이관한다(README 7·8절).
 # `npx wrangler kv namespace create CACHE` 출력의 id를 아래에 채운다.
-# (KV를 지우거나 이 블록을 주석 처리해도 Worker는 동작한다 — 캐시·예산·레이트리밋만 꺼짐)
+# (KV 바인딩이 없으면 레이트리밋·무료 AI 경로는 fail-closed로 503을 반환한다 — 제한이 조용히 꺼지지 않는다)
 [[kv_namespaces]]
 binding = "CACHE"
 id = "REPLACE_WITH_KV_NAMESPACE_ID"

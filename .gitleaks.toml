@@ -1,0 +1,9 @@
+# .gitleaks.toml — 기본 gitleaks 규칙 + 단위 테스트 전용 가짜 키만 허용
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Mock OpenRouter key placeholder used only in unit tests (not a real credential)"
+regexes = [
+  '''sk-or-v1-testkey-123''',
+]

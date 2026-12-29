@@ -284,16 +284,29 @@ function normForMatch(s) {
   return String(s || '').toLowerCase().replace(/[\s\u00a0]+/g, ' ').replace(/[“”"‘’'`*_#>|]/g, '').trim();
 }
 
+/* 근거 인용 검증 — 엄격 모드
+ * 1) 전체 인용이 원문(정규화)에 그대로 있어야 통과.
+ * 2) 말줄임(.../…)으로 이어진 인용은 모든 조각이 8자 이상이고 원문에 순서대로 있어야 통과.
+ *    앞 80자만 맞거나 조각 하나만 맞으면 거부(지어낸 뒷부분이 근거 인용으로 들어가는 것을 막는다).
+ */
 export function quoteExistsInSource(quote, text) {
-  const q = normForMatch(quote);
-  if (q.length < 8) return false;
+  const raw = String(quote || '').trim();
+  if (!raw) return false;
   const src = normForMatch(text);
+  const q = normForMatch(raw);
+  if (q.length < 8) return false;
   if (src.includes(q)) return true;
-  // 말줄임(...)으로 이어진 인용은 조각 하나라도 원문에 있으면 통과
-  const parts = String(quote).split(/\.\.\.|…/).map(normForMatch).filter((p) => p.length >= 20);
-  for (const p of parts) if (src.includes(p)) return true;
-  if (q.length > 80 && src.includes(q.slice(0, 80))) return true;
-  return false;
+  if (!/\.\.\.|…/.test(raw)) return false;
+  const parts = raw.split(/\.\.\.|…/).map(normForMatch).filter((p) => p.length > 0);
+  if (!parts.length) return false;
+  if (parts.some((p) => p.length < 8)) return false;
+  let from = 0;
+  for (const p of parts) {
+    const idx = src.indexOf(p, from);
+    if (idx === -1) return false;
+    from = idx + p.length;
+  }
+  return true;
 }
 
 function cleanToken(v) {
@@ -349,24 +362,21 @@ function sanitizeKeywords(input) {
   return out;
 }
 
-const STATEMENT_NUM_RX = [
-  /\d[\d,]*\.\d+/g,
-  /\d[\d,]*\s?(?:%|×|배|℃|°C|GB|TB|MB|ms|reads|리드|개|건|번|명|초)/gi,
-];
+/* statement 안의 모든 숫자(소수·쉼표 포함, 단위 없는 정수 포함)를 뽑는다.
+ * 단어·코드에 붙은 숫자(3D, COVID-19, RNA-seq2 등)는 제외한다: 앞은 영문자/숫자/.,- 가 아니고, 뒤는 영문자/숫자가 아님.
+ */
+const STATEMENT_NUM_RX = /(?<![A-Za-z0-9.,\-])\d[\d,]*(?:\.\d+)?(?![A-Za-z0-9])/g;
 
 export function findStatementNumbers(statement) {
   const vals = [];
   const s = String(statement || '');
-  for (const re of STATEMENT_NUM_RX) {
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(s))) {
-      // 소수점 뒤 조각(예: "91.3%"의 "3%")은 같은 수의 일부이므로 건너뛴다
-      const before = m.index > 0 ? s.charAt(m.index - 1) : '';
-      if (/[\d.,]/.test(before)) continue;
-      const n = (m[0].match(/^\d[\d,]*(?:\.\d+)?/) || [''])[0].replace(/,/g, '');
-      if (n) vals.push(n);
-    }
+  const re = new RegExp(STATEMENT_NUM_RX.source, 'g');
+  let m;
+  while ((m = re.exec(s))) {
+    const rawNum = m[0].replace(/[.,]+$/, '');
+    if (!rawNum) continue;
+    const n = rawNum.replace(/,/g, '');
+    if (n) vals.push(n);
   }
   return vals;
 }
