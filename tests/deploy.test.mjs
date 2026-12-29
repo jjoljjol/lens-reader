@@ -23,7 +23,7 @@ test('wrangler.toml: 1차 배포는 workers.dev/pages.dev, 커스텀 도메인 �
   assert.ok(!/^\s*\[\[?routes\]\]?/m.test(toml), '[[routes]] 없음');
 });
 
-test('README: 배포 환경 검증 상태를 로컬/모의 vs 실제 Cloudflare로 분리하고 의견 반영 내역을 담는다', () => {
+test('README: 배포 환경 검증 상태를 로컬/모의 vs 실제 Cloudflare로 분리하고 검토 피드백 반영 내역을 공개용 표현으로 담는다', () => {
   const md = read('README.md');
   assert.match(md, /로컬·모의/);
   assert.match(md, /실제 Cloudflare 런타임/);
@@ -35,8 +35,13 @@ test('README: 배포 환경 검증 상태를 로컬/모의 vs 실제 Cloudflare�
   assert.match(md, /\/api/);
   assert.match(md, /검증 범위/);
   assert.match(md, /의미 반전/);
-  assert.match(md, /에이전트 의견 반영/);
-  for (const agent of ['SIM', '리뿌', 'Muse']) assert.ok(md.includes(agent), agent + ' 의견 언급');
+  assert.match(md, /검토 피드백 반영/);
+  assert.match(md, /내부 리뷰/);
+  assert.match(md, /리뷰 의견/);
+  // 내부 운영 정보(채널 ID·스레드 ts·구 도메인)는 README에 남기지 않는다
+  assert.ok(!/C0[A-Z0-9]{8,}/.test(md), '채널 ID 미노출');
+  assert.ok(!/\b1\d{9}\.\d{6}\b/.test(md), '스레드 ts 미노출');
+  assert.ok(!/aiorsi\.github/i.test(md), '구 도메인 미노출');
 });
 
 test('UI 정적 마커: 검증 범위 · 압축 기준 · AI 재작성 고지 · 비유 표시 · 검증 환경', () => {

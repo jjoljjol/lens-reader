@@ -159,7 +159,7 @@ def main():
             checks['desktop_claim_pulse'] = page.evaluate("document.querySelectorAll('#articleBody mark.pulse').length")
             assert checks['desktop_claim_pulse'] == 1, checks
 
-            # friendly 렌즈: 비유 1개가 별도 표시(〔비유〕 → .analogy / .analogy-tag)로 렌더된다 (SIM 의견)
+            # friendly 렌즈: 비유 1개가 별도 표시(〔비유〕 → .analogy / .analogy-tag)로 렌더된다 (리뷰 의견)
             page.click('.lens-tab[data-lens="friendly"]')
             page.wait_for_timeout(350)
             checks['desktop_friendly_analogy_count'] = page.evaluate("document.querySelectorAll('#articleBody .analogy').length")

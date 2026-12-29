@@ -15,7 +15,7 @@ export const LIMITS = {
   MAX_REDIRECTS: 3,
   MAX_TEXT_CHARS: 12000,
   MAX_ROBOTS_BYTES: 64 * 1024,
-  USER_AGENT: 'AIorSILens/0.1 (+https://aiorsi.github.io/url-lens-reader)',
+  USER_AGENT: 'AIorSILens/0.1 (+https://jjoljjol.github.io/)',
 };
 
 export class GuardError extends Error {

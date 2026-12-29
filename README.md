@@ -8,7 +8,7 @@
 - 아키텍처: **정적 프론트엔드(`public/`, Cloudflare Static Assets) + Cloudflare Worker(API)** — 같은 Worker 한 번의 배포로 서빙
 - 브랜드: `AIorSI` (실명 노출 0) · 광고/추적 스크립트 0 · 외부 폰트/CDN 0
 - 상태: **로컬·모의 환경 검증 완료 / 실제 Cloudflare 런타임은 배포 후 검증 필요**. GitHub 공개 레포 `jjoljjol/lens-reader`에 푸시 완료(2026-12-29) · Cloudflare 배포는 보안 리뷰·승인 후 진행
-- 배포 기준: **1차 테스트 배포는 `workers.dev` / `pages.dev`** · 커스텀 도메인 `reader.aicelllab.com` 연결은 **2027-01-05 AdSense 재확인 이후로 보류** (Muse 의견)
+- 배포 기준: **1차 테스트 배포는 `workers.dev` / `pages.dev`** · 커스텀 도메인 `reader.aicelllab.com` 연결은 **2027-01-05 AdSense 재확인 이후로 보류**
 
 ---
 
@@ -35,30 +35,30 @@ npm test                       # Node 단위·통합 테스트 66개 (Mock fetch
 python3 scripts/screenshot.py  # Playwright Chromium E2E + 스크린샷 (desktop 1440×960 · mobile 390×844) — dev-server 목 AI
 ```
 
-- **단위 테스트** (`tests/`): SSRF 차단 30+ 케이스, 리다이렉트 4회 차단·사설 IP 재검증, 2MB/타임아웃/noai/robots, HTML escape, Fact-Lock 숫자 훼손·금지어·불확실성 표지, 프로토타입 6/6·11/11·6/6·4/4 재현, Worker 엔드포인트 통합(모의), SIM 의견 반영 메타(헤지·3줄 행동·비유 표시·압축 기준), 검증 범위 상수, 배포 기준(커스텀 도메인 보류) 정적 검사 등.
+- **단위 테스트** (`tests/`): SSRF 차단 30+ 케이스, 리다이렉트 4회 차단·사설 IP 재검증, 2MB/타임아웃/noai/robots, HTML escape, Fact-Lock 숫자 훼손·금지어·불확실성 표지, 프로토타입 6/6·11/11·6/6·4/4 재현, Worker 엔드포인트 통합(모의), 리뷰 의견 반영 메타(헤지·3줄 행동·비유 표시·압축 기준), 검증 범위 상수, 배포 기준(커스텀 도메인 보류) 정적 검사 등.
 - **E2E 검증 결과** (`scripts/screenshot.py`, 콘솔 에러 0): 샘플 로드 → `팩트 6/6 일치 · 숫자·단위 11/11 · 조건 6/6 · 불확실성 4/4` → 검증 범위·압축 기준·AI 재작성 고지·원문 링크·검증 환경 배지 확인 → 렌즈 전환(worker) → 클레임 점프 펄스 → friendly 비유 1개 표시 확인 → `.md` 내려받기 → 모바일 390px 가로 넘침 0 → 붙여넣기(3 claims, `팩트 3/3`) → 로컬 렌즈 전환 → **오프라인 모드**(정적만 서빙: 샘플 동작 + URL 입력 시 `offline` 안내 + 붙여넣기 진입) → **AI 모드 UI 흐름**(`/api/fact`·`/api/render` 응답을 route로 주입: Workers AI 배지·렌즈 전환 재렌더·`budget_exhausted` 오류 → BYO 키 패널 포커스). `file://`로 `public/index.html` 직접 열어도 내장 샘플이 동작하고 콘솔 에러 0.
 - **스크린샷(v2)**: `python3 scripts/screenshot.py` → `screenshots/url_reader_desktop_v2.png` · `url_reader_mobile_v2.png` (보너스: `url_reader_landing_desktop_v2.png` · `url_reader_landing_mobile_v2.png` · `url_reader_paste_mobile_v2.png`). 저장소에는 미포함(`.gitignore`).
 - **검증 환경 구분**: 위 테스트·E2E는 모두 **로컬·모의 환경**(Mock fetch/KV/AI, dev-server 목 AI) 근거다. **실제 Cloudflare 런타임**(HTMLRewriter 추출, 실제 Workers AI/OpenRouter 호출, DoH, KV)은 **아직 미검증**이며 배포 후 첫 E2E로 실측한다. UI에는 결과 플래그(`🧪 로컬·모의 검증 · CF 실런타임 미검증`)·푸터 `#verifyStatus`·결과 노트로, README에는 이 절과 6·9절로 분리 표기한다.
 
 ---
 
-## 1.1 에이전트 의견 반영 (2026-12-29)
+## 1.1 검토 피드백 반영 (2026-12-29)
 
-슬랙 스레드(`C0CR0GDMFQU` / `1798514772.471359`)의 SIM·리뿌·Muse 의견을 코드·문서·샘플에 반영했다(원문 → 변경).
+2026-12-29 내부 리뷰에서 나온 검토 피드백을 코드·문서·샘플에 반영했다(의견 → 변경).
 
-| 에이전트 | 의견(원문 요지) | 반영 내역 |
+| 구분 | 의견(요지) | 반영 내역 |
 |---|---|---|
-| **SIM** | 연구원: 결론 먼저·근거·수치·한계, 해석 문장의 `~로 보인다` vs `~이다` 구분 | `cartridges.json` researcher `ending`/`rhythm`/`structure`/`hedging` 추가, 금지어 확대(`확실히`·`틀림없이`·`분명히`), 샘플 원고도 해석 문장을 `~로 보인다`로 수정. AI 프롬프트 `EPISTEMIC LEVEL` 규칙 추가 |
-| **SIM** | 직장인: 결론 3줄 안에 "그래서 뭘 해야 하나" 한 줄 | `worker.rules.structure`/`action_line` 추가, 샘플 3번 줄에 행동 문장(`…그래서 지금은 GPU를 바꾸기 전에, 일을 배치로 몰아 넣는 통로부터 만드세요.`) 반영, 로컬 규칙 렌더러도 3줄 마지막에 행동 한 줄 부착. 프롬프트 `COMPRESSION`에 action_line 준수 명시 |
-| **SIM** | 일반인: 비유 하나, 비유 문장은 별도 표시 | `friendly.rules.analogy`/`rhythm` 추가(비유 1개·`〔비유〕` 표시), 샘플 원고를 비유 1개로 정리하고 `〔비유〕` 문단으로 표시. UI는 `〔비유〕` 문단을 앰버 카드+태그로 렌더하고 Fact-Lock 카드에 비유 개수 표시. 프롬프트 `ANALOGY` 규칙 추가 |
-| **SIM** | 공통: 렌즈를 바꿔도 원문으로 돌아가는 길·"AI가 바꾼 글" 표시가 한눈에 | 글 상단 `#aiRewriteNote`("AI 재작성" 배지 + 카트리지 말투 고지 + `원문으로 돌아가기 ↗` 링크 `#origLink`) 상시 표시. 원문 스트립의 `원문 읽기 ↗`도 유지 |
-| **SIM** | (홍보/데모 앵글) "같은 글, 네 가지 얼굴" 15초 토글 · "AI가 바꿔도 숫자는 안 바뀐다" · 쓰레드 학습 글 연결 | 코드 변경 없음 — 다음 홍보·데모 소재 제안으로 보고서에 기록(아직 미실행) |
-| **리뿌** | Fact-Lock 배지가 "전부 맞다"로 읽히면 안 됨 — 배지 옆 검증 범위 한 줄 | `lens-core.js`에 `VERIFICATION_SCOPE`(checked/notChecked/summary) 추가, Fact-Lock 카드 배지 아래 `#lockScope` 한 줄: "검증 범위 수치·단위·조건·불확실성 표지 1:1 대조 + 미출처 숫자·금지어 검출까지 — 의미 반전(상승↔감소)·인과 왜곡은 미포함(v1.1 NLI)". `analysis.verificationScope`로 API에도 포함 |
-| **리뿌** | 렌즈마다 "무엇을 줄였는지"(압축/생략 기준) 표시 | 카트리지 4종에 `compression.drops` / `compression.keeps` 추가, 글 상단 `#articleCompress`("이 렌즈가 줄인 것 · 생략·압축 / 남긴 것") 표시. 프롬프트 `COMPRESSION` 규칙·cartSpec에 포함 |
-| **리뿌** | 로컬/모의 검증과 배포(Cloudflare) 런타임 검증 상태 분리 | UI: 결과 플래그 `#envFlag`, 푸터 `#verifyStatus`, 결과 노트 문구. README: 상단 상태·1절 검증 환경 구분·6절 배포 후 검증 체크리스트·9절 테스트 요약 분리 |
-| **Muse** | `reader.aicelllab.com`은 2027-01-05 AdSense 재확인 전까지 연결 보류, 페이지 영향 없음(PR #44), Workers AI/BYO 설계 타당 | `wrangler.toml` 상단 주석(커스텀 도메인·routes 없음, workers.dev/pages.dev 기준), README 6절에 보류 명시·same-origin `/api` Pages Function 프록시 안내 추가. 실제 배포·레포 생성은 하지 않음 |
+| **연구원 렌즈** | 결론 먼저·근거·수치·한계, 해석 문장의 `~로 보인다` vs `~이다` 구분 | `cartridges.json` researcher `ending`/`rhythm`/`structure`/`hedging` 추가, 금지어 확대(`확실히`·`틀림없이`·`분명히`), 샘플 원고도 해석 문장을 `~로 보인다`로 수정. AI 프롬프트 `EPISTEMIC LEVEL` 규칙 추가 |
+| **직장인 렌즈** | 결론 3줄 안에 "그래서 뭘 해야 하나" 한 줄 | `worker.rules.structure`/`action_line` 추가, 샘플 3번 줄에 행동 문장(`…그래서 지금은 GPU를 바꾸기 전에, 일을 배치로 몰아 넣는 통로부터 만드세요.`) 반영, 로컬 규칙 렌더러도 3줄 마지막에 행동 한 줄 부착. 프롬프트 `COMPRESSION`에 action_line 준수 명시 |
+| **일반 렌즈** | 비유 하나, 비유 문장은 별도 표시 | `friendly.rules.analogy`/`rhythm` 추가(비유 1개·`〔비유〕` 표시), 샘플 원고를 비유 1개로 정리하고 `〔비유〕` 문단으로 표시. UI는 `〔비유〕` 문단을 앰버 카드+태그로 렌더하고 Fact-Lock 카드에 비유 개수 표시. 프롬프트 `ANALOGY` 규칙 추가 |
+| **공통** | 렌즈를 바꿔도 원문으로 돌아가는 길·"AI가 바꾼 글" 표시가 한눈에 | 글 상단 `#aiRewriteNote`("AI 재작성" 배지 + 카트리지 말투 고지 + `원문으로 돌아가기 ↗` 링크 `#origLink`) 상시 표시. 원문 스트립의 `원문 읽기 ↗`도 유지 |
+| **홍보·데모(제안)** | "같은 글, 네 가지 얼굴" 15초 토글 · "AI가 바꿔도 숫자는 안 바뀐다" | 코드 변경 없음 — 다음 홍보·데모 소재 제안으로 기록(아직 미실행) |
+| **Fact-Lock** | Fact-Lock 배지가 "전부 맞다"로 읽히면 안 됨 — 배지 옆 검증 범위 한 줄 | `lens-core.js`에 `VERIFICATION_SCOPE`(checked/notChecked/summary) 추가, Fact-Lock 카드 배지 아래 `#lockScope` 한 줄: "검증 범위 수치·단위·조건·불확실성 표지 1:1 대조 + 미출처 숫자·금지어 검출까지 — 의미 반전(상승↔감소)·인과 왜곡은 미포함(v1.1 NLI)". `analysis.verificationScope`로 API에도 포함 |
+| **Fact-Lock** | 렌즈마다 "무엇을 줄였는지"(압축/생략 기준) 표시 | 카트리지 4종에 `compression.drops` / `compression.keeps` 추가, 글 상단 `#articleCompress`("이 렌즈가 줄인 것 · 생략·압축 / 남긴 것") 표시. 프롬프트 `COMPRESSION` 규칙·cartSpec에 포함 |
+| **검증 상태** | 로컬/모의 검증과 배포(Cloudflare) 런타임 검증 상태 분리 | UI: 결과 플래그 `#envFlag`, 푸터 `#verifyStatus`, 결과 노트 문구. README: 상단 상태·1절 검증 환경 구분·6절 배포 후 검증 체크리스트·9절 테스트 요약 분리 |
+| **배포** | `reader.aicelllab.com`은 2027-01-05 AdSense 재확인 전까지 연결 보류, Workers AI/BYO 설계 타당 | `wrangler.toml` 상단 주석(커스텀 도메인·routes 없음, workers.dev/pages.dev 기준), README 6절에 보류 명시·same-origin `/api` Pages Function 프록시 안내 추가. 실제 배포·레포 생성은 하지 않음 |
 
-**미반영/보류**: 버피 보안 리뷰(추가 답글 없음)는 계속 대기 — NLI(의미 반전) 검출은 v1.1 과제로 남김. 홍보/데모 앵글은 콘텐츠 제작 단계에서 다룰 제안으로만 기록.
+**미반영/보류**: 보안 리뷰(추가 답글 없음)는 계속 대기 — NLI(의미 반전) 검출은 v1.1 과제로 남김. 홍보·데모 아이디어는 콘텐츠 제작 단계에서 다룰 제안으로만 기록.
 
 ---
 
@@ -160,7 +160,7 @@ lens-reader/
 
 ## 6. 배포 준비 — 1차는 `workers.dev` / `pages.dev`, 커스텀 도메인은 보류
 
-> **배포 정책 (2026-12-29 Muse 의견 반영)**: 1차 테스트 배포는 **`workers.dev` 또는 `pages.dev`** 기준으로 한다.
+> **배포 정책 (2026-12-29 검토 반영)**: 1차 테스트 배포는 **`workers.dev` 또는 `pages.dev`** 기준으로 한다.
 > 커스텀 도메인 **`reader.aicelllab.com` 연결은 2027-01-05 AdSense 재확인 이후로 보류**한다 — AdSense 검토 중인 본 사이트(`aicelllab.com` 계열)와 묶이면 심사 변수만 늘어난다.
 > `wrangler.toml`에는 `routes`·`custom_domain`을 넣지 않았고, **실제 배포·GitHub 레포 생성은 사용자 최종 확인 후** 진행한다(아직 안 함).
 
@@ -245,7 +245,7 @@ Pages 정적 사이트는 `/api/*`를 서버로 보내지 못하므로, `pages.d
 
 ## 8. 알려진 한계 · 다음(v1.1+)
 
-- Fact-Lock은 **표면 검증**만 한다 — 숫자·단위·조건·불확실성 표지 1:1 대조 + 미출처 숫자·금지어 검출까지. 의미 반전(상승↔감소)·인과/비유의 의미 왜곡은 잡지 못함 → NLI 함의 대조(v1.1). 이 범위는 배지 아래 `#lockScope`와 `FactLock.VERIFICATION_SCOPE`로 상시 표시한다(리뿌 의견).
+- Fact-Lock은 **표면 검증**만 한다 — 숫자·단위·조건·불확실성 표지 1:1 대조 + 미출처 숫자·금지어 검출까지. 의미 반전(상승↔감소)·인과/비유의 의미 왜곡은 잡지 못함 → NLI 함의 대조(v1.1). 이 범위는 배지 아래 `#lockScope`와 `FactLock.VERIFICATION_SCOPE`로 상시 표시한다.
 - 학술 근거 수준(측정 vs 해석)은 카트리지 규칙(`hedging`)과 프롬프트 지시로 유도하지만, Fact-Lock이 문장의 태도(단정/추정)를 자동 판정하지는 않는다 — 사람 확인·NLI 과제.
 - `HTMLRewriter` 추출은 `<p>/<h1~4>/<li>/<pre>/<figcaption>` 블록 기반 → JS 렌더링(SPA)·페이월·로그인 페이지는 `unreadable_content`로 정직하게 실패한다. 품질이 부족하면 Workers Paid($5/월, CPU 30초)에서 Readability 보강.
 - `url` 기반 캐시는 본문 변경을 감지하지 않는다(URL 해시, 24h TTL). v1.1에서 본문 해시 키로 전환 검토.

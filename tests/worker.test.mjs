@@ -556,7 +556,7 @@ test('parseJsonLoose: 코드펜스·앞뒤 잡음·트레일링 콤마를 견딘
   assert.throws(() => parseJsonLoose('no json at all'));
 });
 
-test('렌더 프롬프트: SIM 의견(헤지 구분 · 비유 표시 · 3줄 행동 · 압축 기준)이 일관되게 들어간다', () => {
+test('렌더 프롬프트: 리뷰 의견(헤지 구분 · 비유 표시 · 3줄 행동 · 압축 기준)이 일관되게 들어간다', () => {
   const msgs = buildRenderMessages({ fact: FACT_OK, cartridge: getCartridge('friendly') });
   const sys = msgs[0].content;
   assert.match(sys, /EPISTEMIC LEVEL/i);

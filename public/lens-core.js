@@ -372,7 +372,7 @@
       var top = statements.slice(0, 3);
       for (i = 0; i < top.length; i++) {
         var line = top[i];
-        // SIM 의견: 3줄 요약 안에 '그래서 뭘 해야 하나' 행동 한 줄을 넣는다
+        // 리뷰 의견: 3줄 요약 안에 '그래서 뭘 해야 하나' 행동 한 줄을 넣는다
         if (i === top.length - 1) line += ' 그래서 지금은 원문에서 조건과 단위를 확인한 뒤 인용하세요.';
         out.push((i + 1) + '. ' + line);
       }

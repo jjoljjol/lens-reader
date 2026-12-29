@@ -230,7 +230,7 @@ export async function callOpenRouter({ apiKey, model, messages, maxTokens = 1800
       headers: {
         'authorization': 'Bearer ' + key,
         'content-type': 'application/json',
-        'HTTP-Referer': 'https://aiorsi.github.io/url-lens-reader',
+        'HTTP-Referer': 'https://jjoljjol.github.io/',
         'X-Title': 'AIorSI URL Lens Reader',
       },
       body: JSON.stringify({ model: chosenModel, messages, max_tokens: maxTokens, temperature }),

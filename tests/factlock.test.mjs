@@ -75,7 +75,7 @@ test('validateFactSchema: 잘못된 fact는 오류로 거부', () => {
   assert.equal(Core.validateFactSchema(okMin).ok, true);
 });
 
-test('cartridges: SIM 의견 반영 메타 — hedging/action_line/analogy/compression', () => {
+test('cartridges: 리뷰 의견 반영 메타 — hedging/action_line/analogy/compression', () => {
   for (const c of CARTS) {
     assert.ok(c.compression && Array.isArray(c.compression.drops) && c.compression.drops.length > 0, c.id + ' compression.drops');
     assert.ok(Array.isArray(c.compression.keeps) && c.compression.keeps.length > 0, c.id + ' compression.keeps');
@@ -97,7 +97,7 @@ test('cartridges: SIM 의견 반영 메타 — hedging/action_line/analogy/compr
   }
 });
 
-test('samples: SIM 의견이 샘플 원고에도 반영 — 연구원 헤지 · 직장인 3줄 행동 · 일반인 비유 1개 표시', () => {
+test('samples: 리뷰 의견이 샘플 원고에도 반영 — 연구원 헤지 · 직장인 3줄 행동 · 일반인 비유 1개 표시', () => {
   const researcher = SAMPLES.issue40.renderings.researcher;
   assert.match(researcher, /~?로 보인다|스케줄로 보인다/);
   const worker = SAMPLES.issue40.renderings.worker;
