@@ -31,7 +31,7 @@ node scripts/dev-server.mjs --port=8795
 ### 검증 스크립트
 
 ```bash
-npm test                       # Node 단위·통합 테스트 104개 (기존 84 + v0.3 PWA·UX 회귀 20; Mock fetch/KV/AI) — 로컬·모의 환경
+npm test                       # Node 단위·통합 테스트 107개 (기존 84 + v0.3 PWA·UX 회귀 20 + 배포 준비 회귀 3; Mock fetch/KV/AI) — 로컬·모의 환경
 python3 scripts/screenshot.py  # Playwright Chromium E2E + 스크린샷 (desktop 1440×960 · mobile 390×844) — dev-server 목 AI
 ```
 
@@ -111,6 +111,7 @@ lens-reader/
 │   ├── share-core.js          # Android 공유 시트 파라미터 해석 + 공유용 Markdown 생성
 │   ├── manifest.webmanifest   # PWA 매니페스트 (standalone · 아이콘 · share_target GET)
 │   ├── sw.js                  # 서비스 워커 — 정적 앱 셸만 캐시 (/api/* 네트워크 전용 · 원문 미저장)
+│   ├── _headers               # pages.dev 정적 응답용 CSP·noindex 보안 헤더 (Worker는 withStaticHeaders로 동일 값 부여)
 │   ├── icons/                 # 앱 아이콘 (SVG · 192 · 512 · maskable 512 · apple-touch 180)
 │   └── samples.js             # 내장 샘플 (Issue #40 fact.json + 렌즈 원고 4편, 붙여넣기 예시)
 ├── worker/src/
@@ -125,10 +126,13 @@ lens-reader/
 │   ├── ci-workflow.yml        # CI 워크플로 템플릿(npm test · gitleaks · semgrep · osv-scanner) — .github/workflows/ci.yml 로 이동 대기
 │   └── semgrep.yml            # 저장소 전용 경량 Semgrep 규칙(레지스트리·메트릭 없음)
 ├── .gitleaks.toml             # 기본 gitleaks 규칙 + 테스트용 가짜 키 1건만 허용
+├── functions/api/[[path]].js  # pages.dev 배포용 same-origin /api/* → Worker 프록시 (WORKER_ORIGIN 환경변수)
 ├── scripts/
 │   ├── build-samples.mjs      # 프로토타입 JSON → public/cartridges.js · samples.js 생성
 │   ├── make-icons.py          # public/icons/*.png 재생성 (Pillow)
 │   ├── dev-server.mjs         # 의존성 0 로컬 서버 (정적 + Worker API, 목 AI)
+│   ├── deploy-preflight.sh    # 배포 전 읽기 전용 점검 (wrangler.toml·플레이스홀더·정적 자산)
+│   ├── smoke-deploy.sh        # 배포 후 실측 스모크 (헤더·health·manifest·sw.js·안전한 입력 검증)
 │   └── screenshot.py          # Playwright E2E + 스크린샷 캡처
 ├── wrangler.toml              # 배포 설정 (AI 바인딩 · KV · vars · static assets)
 ├── package.json
@@ -231,12 +235,16 @@ lens-reader/
 
 ### 6-A. 기본안: Worker + Static Assets 한 번에 배포 (`*.workers.dev`)
 
+0. **배포 전 읽기 전용 점검(로그인·배포 없음)**
+   ```bash
+   bash scripts/deploy-preflight.sh            # KV id 플레이스홀더가 남아 있으면 BLOCK으로 알려 준다
+   ```
 1. **KV 네임스페이스 만들기 & 설정 채우기**
    ```bash
    npx wrangler login
    npx wrangler kv namespace create CACHE      # 출력된 id 를 wrangler.toml 에
    ```
-   - `wrangler.toml`: `[[kv_namespaces]]`의 `id`/`preview_id`를 발급값으로 교체
+   - `wrangler.toml`: `[[kv_namespaces]]`의 `id`를 발급값(32자리 hex)으로 교체. `preview_id`는 `wrangler dev --remote`용 선택 항목이라 주석 상태로 둔다
    - `ALLOWED_ORIGINS`: 같은 오리진은 자동 허용이라 비워 둬도 된다. localhost/127.0.0.1은 `ALLOW_LOCAL_ORIGINS`로 허용 — **운영 기본값은 `"false"`** 이므로 `wrangler.toml`은 그대로 두고 로컬은 `scripts/dev-server.mjs`(내부에서 `"true"` 설정)만 쓰도록 한다.
    - (선택) `AI_MODEL`을 실측 품질에 맞춰 교체, `RATE_LIMIT_PER_MIN`·`DAILY_NEURON_BUDGET` 조정
 2. **Worker + 정적 자산 한 번에 배포**
@@ -246,6 +254,9 @@ lens-reader/
    ```
    - `workers_dev = true`(기본)라 `wrangler deploy`만으로 `workers.dev` 테스트 주소가 생긴다. `[assets]` 설정으로 `public/`(정적 프론트엔드)이 Worker와 함께 서빙된다(정적 자산 무료·무제한).
 3. **배포 후 확인(실제 Cloudflare 런타임 검증 단계)**
+   - 스모크(읽기 전용·안전 호출): `bash scripts/smoke-deploy.sh https://url-lens-reader.<account-subdomain>.workers.dev`
+     - `GET /api/health` · `/` · `/manifest.webmanifest` · `/sw.js` · 없는 API(404) · `OPTIONS` · Origin 없는 POST(403) · 잘못된 lens(400 `invalid_lens`) · custom 카트리지 누락(400 `invalid_cartridge`) · CSP·`X-Robots-Tag` 헤더를 확인한다(AI 미호출, 레이트리밋 슬롯 2칸 사용).
+     - `--with-ai` 를 붙이면 테스트 fixture fact로 `/api/render` 무료 Workers AI 1회를 실호출해 `X-Daily-Free-Remaining` 헤더를 확인한다(예산 소모 · 24h 캐시에 걸리면 헤더 없음).
    - `GET https://url-lens-reader.<account-subdomain>.workers.dev/api/health` → `{ ok:true, ai:{ workersAi:true, model } }`
    - `https://url-lens-reader.<account-subdomain>.workers.dev/?sample=issue40` → 샘플 렌더링·Fact-Lock 6/6 확인
    - 실제 URL 1~2개로 `렌즈로 읽기` → 결과 → 렌즈 전환 → 복사/.md 확인 (HTMLRewriter 추출·robots/DoH·Workers AI 실호출 확인)
@@ -255,36 +266,27 @@ lens-reader/
 
 Pages 정적 사이트는 `/api/*`를 서버로 보내지 못하므로, `pages.dev`에서 쓰려면 **same-origin `/api/*` → Worker(`workers.dev`) 프록시**가 필요하다(CSP `connect-src 'self'` 유지).
 
-1. 정적 배포:
+1. 정적 배포(저장소 루트에서 실행 — 루트의 `functions/`가 함께 업로드된다):
    ```bash
    npx wrangler pages deploy public --project-name url-lens-reader
    # → https://url-lens-reader.pages.dev
    ```
-2. Pages Functions 프록시 예시 — `functions/api/[[path]].js` (저장소에는 아직 추가하지 않은 안내용 예시):
-   ```js
-   // pages.dev same-origin /api/* → Worker(workers.dev) 프록시
-   const WORKER_ORIGIN = 'https://url-lens-reader.<account-subdomain>.workers.dev';
-   export async function onRequest(context) {
-     const url = new URL(context.request.url);
-     const target = WORKER_ORIGIN + url.pathname + url.search;
-     const headers = new Headers(context.request.headers);
-     headers.set('origin', url.origin); // Worker CORS: ALLOWED_ORIGINS에 pages.dev 오리진 등록
-     const init = { method: context.request.method, headers };
-     if (context.request.method !== 'GET' && context.request.method !== 'HEAD') init.body = context.request.body;
-     return fetch(new Request(target, init));
-   }
-   ```
-   - `wrangler.toml`의 `ALLOWED_ORIGINS`에 Pages 오리진을 추가: `ALLOWED_ORIGINS = "https://url-lens-reader.pages.dev"`
+2. same-origin `/api/*` 프록시 — 저장소의 `functions/api/[[path]].js` 가 그대로 쓰인다.
+   - Pages 프로젝트 환경변수에 Worker 주소를 넣는다: `WORKER_ORIGIN = https://url-lens-reader.<account-subdomain>.workers.dev` (없으면 503 `proxy_not_configured`로 명확히 실패)
+   - `wrangler.toml`의 `ALLOWED_ORIGINS`에 Pages 오리진을 추가: `ALLOWED_ORIGINS = "https://url-lens-reader.pages.dev"` — 프록시가 브라우저 Origin을 pages.dev 오리진으로 전달하므로 Worker가 이 오리진을 허용해야 한다
+   - `public/_headers`가 pages.dev 정적 응답에 CSP·`X-Robots-Tag`·`X-Frame-Options`·`/sw.js` `Cache-Control: no-cache`를 부여한다(workers.dev에서는 Worker의 `withStaticHeaders()`가 같은 값을 붙임)
    - Worker는 `wrangler deploy`로 먼저 띄워 둔다(6-A의 KV·`[ai]` 설정 그대로).
+3. 배포 후 스모크: `bash scripts/smoke-deploy.sh https://url-lens-reader.pages.dev` (필요 시 `--with-ai`)
 
 ### 6-C. 보류 항목 · 배포 후 필수 검증
 
 - **커스텀 도메인 `reader.aicelllab.com` 연결: 보류** — 2027-01-05 AdSense 재확인 이후에 붙인다. 그 전까지 `wrangler.toml`에 route/custom_domain을 넣지 않고, UI·문서의 링크는 `workers.dev`/`pages.dev` 기준으로만 안내한다.
 - 배포 후 첫 E2E에서 확인할 것(현재 미검증): ① 실제 `HTMLRewriter` 본문 추출 품질 ② 실제 Workers AI 모델·Neurons 실측(`NEURONS_PER_CALL` 보정) ③ OpenRouter BYO 실호출·키 비저장 ④ DoH 실해석·robots.txt/`noai` 실동작 ⑤ **Cache API(`caches.default`) 동작** — `rl:` 카운터·`fact:`/`render:` 캐시가 KV가 아닌 Cache API에 저장되는지, `workers.dev`에서 `cache.put`이 허용되는지 ⑥ **Origin 정책** — 같은 오리진 POST 200, Origin 없는 curl POST 403 ⑦ **fail-closed** — KV를 일부러 막은 테스트 배포에서 503 `rate_limit_unavailable`/`budget_unavailable` ⑧ **Workers 플랫폼 사설 IP egress 차단** — DNS rebinding TOCTOU 위험 범위 확인(4-A절).
 - `/api/health`의 `{ ok:true }`는 배포 확인의 시작일 뿐 — 위 항목이 실측되기 전까지 README·UI의 "실제 Cloudflare 런타임 미검증" 표기를 유지한다.
+- 배포 후 스모크(`scripts/smoke-deploy.sh`)는 헤더·정적 자산·`/api/health`·안전한 입력 검증(Origin 없는 POST 403 · `invalid_lens` · `invalid_cartridge`)을 자동 확인한다. `--with-ai`는 무료 Workers AI 렌더 1회로 `X-Daily-Free-Remaining` 헤더를 확인한다.
 
 ### 배포 시 필요한 최소 작업 요약
-- Cloudflare 계정 로그인(무료 플랜) + **KV 네임스페이스 1개 생성**(`CACHE`) + `wrangler.toml`의 `id` 기입 → `npx wrangler deploy` → `https://url-lens-reader.<account-subdomain>.workers.dev`
+- Cloudflare 계정 로그인(무료 플랜) + **KV 네임스페이스 1개 생성**(`CACHE`) + `wrangler.toml`의 `id` 기입 → `bash scripts/deploy-preflight.sh` 통과 → `npx wrangler deploy` → `https://url-lens-reader.<account-subdomain>.workers.dev` → `bash scripts/smoke-deploy.sh <배포 URL>`
 - 시크릿 등록 없음 (Workers AI는 계정 바인딩 `[ai]`, BYO 키는 서버 시크릿이 아님)
 - 실제 Cloudflare 배포는 보안 리뷰·승인 후 (`jjoljjol/lens-reader`를 wrangler로 배포)
 - 커스텀 도메인 연결은 **2027-01-05 AdSense 재확인 이후**로 보류
@@ -332,8 +334,8 @@ Pages 정적 사이트는 `/api/*`를 서버로 보내지 못하므로, `pages.d
 ## 9. 테스트 요약 (2026-12-30 로컬·모의 환경 실행)
 
 ```
-npm test                        → # tests 104 · # pass 104 · # fail 0        [로컬·모의: Mock fetch/KV/Cache API/AI]
-  (기존 84개 + v0.3 PWA·UX 회귀 20개: tests/pwa-ux.test.mjs)
+npm test                        → # tests 107 · # pass 107 · # fail 0        [로컬·모의: Mock fetch/KV/Cache API/AI]
+  (기존 84개 + v0.3 PWA·UX 회귀 20개: tests/pwa-ux.test.mjs + 배포 준비 회귀 3개: tests/deploy.test.mjs)
   v0.3 회귀: manifest·아이콘 · sw.js vm 실행(install SHELL·API 미개입·오프라인 셸·구캐시 삭제·cache.put 없음) ·
             공유 시트 해석·공유 Markdown · custom-cart 저장·검증 · history-store 메타데이터만 저장 ·
             /api/render custom 카트리지(재검증·주입 중화·캐시 키) · 무료 한도 헤더·health 추정치 · UI 정적 마커 · 다크 테마 CSS · README 위생

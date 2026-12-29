@@ -188,8 +188,8 @@
       <p class="muted small shortcuts-hint">⌨️ 단축키: <kbd>1</kbd>~<kbd>4</kbd> 렌즈 전환 · <kbd>5</kbd> 내 말투 · <kbd>D</kbd> 원문↔렌즈 나란히 비교 · <kbd>T</kbd> 테마 · <kbd>Esc</kbd> 패널 닫기</p>
       <p class="muted small">저장 위치: OpenRouter 키(직접 저장한 경우만)·내 말투 카트리지·최근 본 글 메타데이터·테마 설정은 이 브라우저 localStorage에만 있고 서버로 저장되지 않습니다. Android 공유 시트에서 공유하면 URL/텍스트가 입력칸으로 들어옵니다.</p>
       <div class="verify-status" id="verifyStatus">
-        <div class="vs-row ok"><span class="vs-dot" aria-hidden="true"></span><b>로컬·모의 환경 검증 완료</b> — Node 단위·통합 테스트(목 fetch/KV/AI) + Playwright E2E(dev-server 목 AI) 통과</div>
-        <div class="vs-row pending"><span class="vs-dot" aria-hidden="true"></span><b>실제 Cloudflare 런타임 미검증</b> — HTMLRewriter 추출 · Workers AI/OpenRouter 실호출 · DoH · KV는 배포 후 첫 E2E로 실측 예정. 커스텀 도메인 <code>reader.aicelllab.com</code> 연결은 2027-01-05 AdSense 재확인 이후로 보류(기본 테스트 배포는 <code>workers.dev</code>/<code>pages.dev</code>).</div>
+        <div class="vs-row ok"><span class="vs-dot" aria-hidden="true"></span><span class="vs-text"><b>로컬·모의 환경 검증 완료</b> — Node 단위·통합 테스트(목 fetch/KV/AI) + Playwright E2E(dev-server 목 AI) 통과</span></div>
+        <div class="vs-row pending"><span class="vs-dot" aria-hidden="true"></span><span class="vs-text"><b>실제 Cloudflare 런타임 미검증</b> — HTMLRewriter 추출 · Workers AI/OpenRouter 실호출 · DoH · KV는 배포 후 첫 E2E로 실측 예정. 커스텀 도메인 <code>reader.aicelllab.com</code> 연결은 2027-01-05 AdSense 재확인 이후로 보류(기본 테스트 배포는 <code>workers.dev</code>/<code>pages.dev</code>).</span></div>
       </div>
     </div>
   </footer>

@@ -773,12 +773,13 @@ li.analogy { list-style: none; }
 .lock-analogy { margin: 8px 0 2px; font-size: 11.5px; color: #92400e; line-height: 1.55; }
 .verify-status { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
 .vs-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.6; color: var(--muted); }
-.vs-row b { white-space: nowrap; }
+.vs-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.vs-row b { white-space: normal; }
 .vs-row.ok b { color: #047857; }
 .vs-row.pending b { color: #b45309; }
 .vs-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex: none; background: #10b981; }
 .vs-row.pending .vs-dot { background: #f59e0b; }
-.vs-row code { font-family: var(--mono); font-size: 11px; background: #f1f5f9; padding: 0 4px; border-radius: 4px; }
+.vs-row code { font-family: var(--mono); font-size: 11px; background: #f1f5f9; padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
 
 /* ── Footer & toast ─────────────────────────────────────── */
 .footer { margin-top: 56px; border-top: 1px solid var(--line); padding: 26px 20px 44px; }
@@ -869,6 +870,10 @@ li.analogy { list-style: none; }
   .lock-card, .fact-card { padding: 14px; border-radius: 18px; }
   .result-note { font-size: 12px; padding: 0 4px; }
   .footer { margin-top: 36px; padding: 20px 16px 34px; }
+  .footer-brand { flex-wrap: wrap; row-gap: 2px; }
+  .verify-status { gap: 8px; }
+  .vs-row { gap: 7px; font-size: 11.5px; line-height: 1.65; }
+  .vs-dot { margin-top: 5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

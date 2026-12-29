@@ -9,6 +9,7 @@
 # - GitHub 레포 생성·실제 Cloudflare 배포는 사용자 최종 확인 후 진행한다.
 #
 # 배포: 1) npx wrangler login  2) npx wrangler kv namespace create CACHE → id 채우기  3) npx wrangler deploy
+# 배포 전 `bash scripts/deploy-preflight.sh`, 배포 후 `bash scripts/smoke-deploy.sh <배포 URL>`로 점검한다(README 6절).
 name = "url-lens-reader"
 main = "worker/src/index.js"
 compatibility_date = "2026-12-01"
@@ -58,5 +59,7 @@ binding = "AI"
 # (KV 바인딩이 없으면 레이트리밋·무료 AI 경로는 fail-closed로 503을 반환한다 — 제한이 조용히 꺼지지 않는다)
 [[kv_namespaces]]
 binding = "CACHE"
+# 배포 전 필수: `npx wrangler kv namespace create CACHE` 출력의 32자리 id로 교체한다(플레이스홀더 상태면 preflight·배포가 막힘).
 id = "REPLACE_WITH_KV_NAMESPACE_ID"
-preview_id = "REPLACE_WITH_KV_PREVIEW_ID"
+# preview_id는 `wrangler dev --remote`에서만 쓰는 선택 항목이라 기본은 비워 둔다(필요 시 같은 KV의 preview id로 채움).
+# preview_id = "REPLACE_WITH_KV_PREVIEW_ID"
