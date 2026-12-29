@@ -121,12 +121,16 @@ export function buildRenderMessages({ fact, cartridge }) {
     },
     compression: cartridge.compression || null,
   };
-  const factJson = JSON.stringify(trimFactForPrompt(fact));
+  // 데이터 블록 탈출 방지: 사용자가 만든 커스텀 카트리지·fact 인용에 </cartridge> 같은 닫는 태그가 들어와도
+  // 블록을 닫지 못하게 '</'를 '‹/'로 바꾼다(JSON 문자열 안의 일반 문자라 파싱에는 영향 없음).
+  const cartJson = JSON.stringify(cartSpec).replace(/<\//g, '‹/');
+  const factJson = JSON.stringify(trimFactForPrompt(fact)).replace(/<\//g, '‹/');
+  const safeName = String(cartridge.name || '').replace(/[<>"\r\n]/g, ' ').trim().slice(0, 24);
   return [
     { role: 'system', content: RENDER_SYSTEM_PROMPT },
     {
       role: 'user',
-      content: `<cartridge>\n${JSON.stringify(cartSpec)}\n</cartridge>\n\n<fact_json>\n${factJson}\n</fact_json>\n\nWrite the Korean "${cartridge.name}" version now. Output markdown-lite only.`,
+      content: `<cartridge>\n${cartJson}\n</cartridge>\n\n<fact_json>\n${factJson}\n</fact_json>\n\nWrite the Korean "${safeName}" version now. Output markdown-lite only.`,
     },
   ];
 }

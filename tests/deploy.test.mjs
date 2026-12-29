@@ -57,3 +57,54 @@ test('UI 정적 마커: 검증 범위 · 압축 기준 · AI 재작성 고지 ·
   assert.match(app, /analogy-tag/);
   assert.match(app, /VERIFICATION_SCOPE/);
 });
+
+test('wrangler.toml: Static Assets 단일 오리진 + AI/KV 바인딩 + ALLOW_LOCAL_ORIGINS 운영 기본 false', () => {
+  const toml = read('wrangler.toml');
+  assert.match(toml, /^main\s*=\s*"worker\/src\/index\.js"/m);
+  assert.match(toml, /^compatibility_date\s*=\s*"\d{4}-\d{2}-\d{2}"/m);
+  assert.match(toml, /^workers_dev\s*=\s*true/m);
+  assert.match(toml, /\[assets\][\s\S]*?directory\s*=\s*"\.\/public"/);
+  assert.match(toml, /\[assets\][\s\S]*?binding\s*=\s*"ASSETS"/);
+  assert.match(toml, /\[assets\][\s\S]*?run_worker_first\s*=\s*true/);
+  assert.match(toml, /\[ai\][\s\S]*?binding\s*=\s*"AI"/);
+  assert.match(toml, /\[\[kv_namespaces\]\][\s\S]*?binding\s*=\s*"CACHE"/);
+  assert.match(toml, /^ALLOW_LOCAL_ORIGINS\s*=\s*"false"\s*$/m);
+  for (const rel of ['public/index.html', 'public/sw.js', 'public/manifest.webmanifest']) {
+    assert.ok(fs.existsSync(path.join(root, rel)), '정적 자산 존재: ' + rel);
+  }
+});
+
+test('모바일 390px 푸터 검증 줄: .vs-text 래퍼로 자연 줄바꿈(단어 세로 접힘 방지)', () => {
+  const html = read('public/index.html');
+  const css = read('public/styles.css');
+  assert.match(html, /<div class="vs-row ok"><span class="vs-dot"[^>]*><\/span><span class="vs-text"><b>로컬·모의 환경 검증 완료<\/b>/);
+  assert.match(html, /<div class="vs-row pending"><span class="vs-dot"[^>]*><\/span><span class="vs-text"><b>실제 Cloudflare 런타임 미검증<\/b>/);
+  assert.match(css, /\.vs-text\s*\{[^}]*min-width:\s*0/);
+  assert.match(css, /\.vs-text\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  assert.ok(!/\.vs-row b\s*\{[^}]*white-space:\s*nowrap/.test(css), 'vs-row b nowrap 제거됨');
+});
+
+test('배포 점검 도구: pages.dev 프록시·_headers·preflight·smoke 스크립트', () => {
+  const proxy = read('functions/api/[[path]].js');
+  assert.match(proxy, /export async function onRequest/);
+  assert.match(proxy, /WORKER_ORIGIN/);
+  assert.match(proxy, /headers\.set\('origin', url\.origin\)/);
+  const headers = read('public/_headers');
+  assert.match(headers, /Content-Security-Policy: default-src 'self'/);
+  assert.match(headers, /frame-ancestors 'none'/);
+  assert.match(headers, /X-Robots-Tag: noindex, nofollow/);
+  assert.match(headers, /\/sw\.js[\s\S]*?Cache-Control: no-cache/);
+  const smoke = read('scripts/smoke-deploy.sh');
+  for (const needle of ['/api/health', '/manifest.webmanifest', '/sw.js', 'content-security-policy', 'x-daily-free-remaining', 'invalid_lens', 'invalid_cartridge', 'forbidden_origin']) {
+    assert.ok(smoke.includes(needle), 'smoke 스크립트 항목: ' + needle);
+  }
+  const preflight = read('scripts/deploy-preflight.sh');
+  assert.match(preflight, /ALLOW_LOCAL_ORIGINS/);
+  assert.match(preflight, /kv namespace create CACHE/);
+  assert.match(preflight, /\[0-9a-f\]\{32\}/);
+  assert.match(preflight, /run_worker_first/);
+  const md = read('README.md');
+  assert.match(md, /scripts\/deploy-preflight\.sh/);
+  assert.match(md, /scripts\/smoke-deploy\.sh/);
+  assert.match(md, /functions\/api\/\[\[path\]\]\.js/);
+});

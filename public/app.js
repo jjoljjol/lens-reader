@@ -10,14 +10,21 @@
   var FL = Core.FactLock;
   var CARTS = (window.CARTRIDGES && window.CARTRIDGES.cartridges) || [];
   var SAMPLES = window.URL_LENS_SAMPLES || {};
+  var ShareCore = window.ShareCore || null;
+  var CustomCart = window.CustomCart || null;
+  var LensHistory = window.LensHistory || null;
+
+  function getStorage() { try { return window.localStorage; } catch (e) { return null; } }
 
   // BYO 키 보관 정책은 byo-store.js가 담당: 기본은 페이지 메모리(창을 닫으면 삭제),
   // "이 기기에 기억하기" 체크박스를 켜고 저장한 경우에만 localStorage에 보관한다.
   var BYO = (window.ByoStore)
-    ? window.ByoStore.createStore({
-        storage: (function () { try { return window.localStorage; } catch (e) { return null; } })()
-      })
+    ? window.ByoStore.createStore({ storage: getStorage() })
     : null;
+  // 내 말투 카트리지(로컬 저장 전용) · 최근 본 글 메타데이터(원문 본문 미저장) — 각각 별도 localStorage 키
+  var CUSTOM = CustomCart ? CustomCart.createStore({ storage: getStorage() }) : null;
+  var HISTORY = LensHistory ? LensHistory.createStore({ storage: getStorage() }) : null;
+  var THEME_KEY = 'urlLens.theme';
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -40,15 +47,49 @@
     meta: null,
     loading: false,
     highlight: true,
-    lastUrl: ''
+    lastUrl: '',
+    compare: false,
+    compareView: 'lens', // 'lens' | 'source' (모바일 탭)
+    theme: 'auto', // 'auto' | 'light' | 'dark'
+    customCarts: [],
+    quota: { remaining: null, limit: null }
   };
+
+  function isCustomLens(id) { return typeof id === 'string' && id.indexOf('custom:') === 0; }
+
+  function customCartById(tabId) {
+    if (!isCustomLens(tabId)) return null;
+    var cid = tabId.slice(7);
+    for (var i = 0; i < state.customCarts.length; i++) {
+      if (state.customCarts[i].id === cid) return state.customCarts[i];
+    }
+    return null;
+  }
 
   function cartById(id) {
     for (var i = 0; i < CARTS.length; i++) if (CARTS[i].id === id) return CARTS[i];
+    var def = customCartById(id);
+    if (def && CustomCart) {
+      var cart = CustomCart.toCartridge(def);
+      if (cart) return cart;
+    }
     return CARTS[0];
   }
   function currentCart() { return cartById(state.lens); }
   function currentRendering() { return state.renderings[state.lens] || ''; }
+  function reloadCustomCarts() {
+    state.customCarts = CUSTOM ? CUSTOM.list() : [];
+    // 삭제된 커스텀 카트리지를 가리키고 있으면 첫 기본 렌즈로 되돌린다
+    if (isCustomLens(state.lens) && !customCartById(state.lens)) {
+      state.lens = (CARTS[0] && CARTS[0].id) || 'researcher';
+    }
+  }
+  function isLocalPreview() {
+    if (state.engine === 'paste') return true;
+    if (state.engine === 'sample' && isCustomLens(state.lens)) return true;
+    return false;
+  }
+  function outputLabel() { return isLocalPreview() ? '로컬 규칙 렌더 (AI 아님)' : 'AI 재작성'; }
 
   /* ── rich text: escape + Fact-Lock 하이라이트 ───────────── */
   function richText(raw, cart) {
@@ -211,6 +252,35 @@
     el.title = state.online
       ? ('Worker API 연결 · 무료 경로 모델 ' + ((state.health && state.health.ai && state.health.ai.model) || '-'))
       : '서버 없이 내장 샘플·텍스트 붙여넣기 체험만 동작합니다';
+    renderQuota();
+  }
+
+  /* 일일 무료 변환 남은 횟수 슬롯: 서버 헤더(실수치) → 서버 예산 기반 추정 → 오프라인 안내 배지 */
+  function renderQuota() {
+    var el = $('#quotaPill');
+    if (!el) return;
+    if (!state.online) {
+      el.className = 'quota-pill offline';
+      el.textContent = '로컬 체험 · 무료 한도 없음';
+      el.title = '서버 미연결: 내장 샘플·텍스트 붙여넣기 체험은 무료 변환 횟수를 쓰지 않습니다';
+      return;
+    }
+    if (state.quota && state.quota.remaining != null) {
+      el.className = 'quota-pill live';
+      el.textContent = '오늘 무료 변환 ' + state.quota.remaining + '회 남음';
+      el.title = '무료 Workers AI 경로 기준(하루 약 ' + (state.quota.limit != null ? state.quota.limit : '?') + '회 추정) · OpenRouter BYO 키는 별도';
+      return;
+    }
+    var lim = (state.health && state.health.limits) || {};
+    if (lim.dailyFreeCallsApprox) {
+      el.className = 'quota-pill';
+      el.textContent = '무료 변환 하루 최대 약 ' + lim.dailyFreeCallsApprox + '회';
+      el.title = '서버 일일 Neurons 예산 기준 추정 · 실제 남은 횟수는 첫 무료 변환 후 표시';
+    } else {
+      el.className = 'quota-pill';
+      el.textContent = '무료 한도 확인 중';
+      el.title = '';
+    }
   }
 
   var toastTimer = null;
@@ -266,6 +336,7 @@
     blocked_domain: '옵트아웃된 도메인입니다',
     rate_limited: '요청이 너무 잦습니다',
     budget_exhausted: '오늘의 무료 AI 한도를 다 썼습니다',
+    custom_requires_byo: '내 말투 AI 렌더는 OpenRouter BYO 키 전용입니다',
     ai_unavailable: '무료 AI 경로가 연결되지 않았습니다',
     ai_error: 'AI 처리 중 문제가 있었습니다',
     invalid_key: 'OpenRouter 키를 확인해 주세요',
@@ -288,7 +359,7 @@
     if (code === 'offline') {
       actions.push('<button type="button" class="btn primary small" data-err-action="sample">📄 예시로 보기</button>');
       actions.push('<button type="button" class="btn ghost small" data-err-action="paste">📋 텍스트 붙여넣기</button>');
-    } else if (code === 'budget_exhausted' || code === 'ai_unavailable' || code === 'ai_rate_limited' || code === 'ai_credit' || code === 'invalid_key') {
+    } else if (code === 'budget_exhausted' || code === 'ai_unavailable' || code === 'ai_rate_limited' || code === 'ai_credit' || code === 'invalid_key' || code === 'custom_requires_byo') {
       actions.push('<button type="button" class="btn primary small" data-err-action="byo">🔑 OpenRouter 키 입력</button>');
       actions.push('<button type="button" class="btn ghost small" data-err-action="sample">📄 예시로 보기</button>');
     } else {
@@ -306,6 +377,36 @@
     var b = $('#errorBox');
     b.classList.add('hidden');
     b.innerHTML = '';
+  }
+
+  /* ── 내 말투(custom) AI 렌더 BYO 게이트 ──────────────────
+   * 원격 URL의 custom 렌즈 AI 렌더는 OpenRouter BYO 키 전용이다(전역 무료 예산 보호).
+   * 키가 없으면 서버 호출 전에 깔끔한 안내를 띄우고 BYO 키 입력란을 열어 포커스한다.
+   */
+  function hasByoKey() {
+    var el = $('#byoKey');
+    return !!(el && (el.value || '').trim());
+  }
+  function openByoPanel() {
+    var d = $('#byoDetails');
+    if (d) d.open = true;
+    if (d && d.scrollIntoView) d.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(function () { var k = $('#byoKey'); if (k && k.focus) k.focus(); }, 350);
+  }
+  function promptCustomRequiresByo() {
+    showError({
+      code: 'custom_requires_byo',
+      message: '내 말투 AI 렌더는 OpenRouter BYO 키 전용입니다. 🔑 OpenRouter 키를 입력한 뒤 다시 시도해 주세요.'
+    });
+    openByoPanel();
+  }
+
+  /* 공유 시트(GET ?url=&text=&title=)로 받은 요청 안내 — 호스팅 엣지·액세스 로그에 남을 수 있음 */
+  function showShareNotice() {
+    var el = $('#shareNote');
+    if (!el) return;
+    el.textContent = '📲 공유 시트로 전달된 URL·텍스트는 요청 주소(GET ?url=&text=&title=)에 실려 호스팅 엣지·액세스 로그에 남을 수 있습니다. 민감한 비공개 텍스트는 직접 입력창에 붙여넣어 주세요.';
+    el.classList.remove('hidden');
   }
 
   /* ── API 통신 ───────────────────────────────────────────── */
@@ -332,6 +433,16 @@
     if (key) headers['x-openrouter-key'] = key;
     try {
       var res = await fetch(path, { method: 'POST', headers: headers, body: JSON.stringify(body), signal: ctrl.signal });
+      // 무료 경로 응답이 남은 일일 무료 변환 횟수 헤더를 주면 즉시 UI 슬롯에 반영한다
+      var rem = (res.headers && res.headers.get) ? res.headers.get('x-daily-free-remaining') : null;
+      if (rem !== null && /^\d+$/.test(rem)) {
+        var limH = res.headers.get('x-daily-free-limit');
+        state.quota = {
+          remaining: Number(rem),
+          limit: (limH !== null && /^\d+$/.test(limH)) ? Number(limH) : state.quota.limit
+        };
+        renderQuota();
+      }
       var data = null;
       try { data = await res.json(); } catch (e) { data = null; }
       if (!res.ok) {
@@ -397,12 +508,24 @@
   }
 
   function renderLensTabs() {
-    $('#lensTabs').innerHTML = CARTS.map(function (c) {
+    var tabs = CARTS.map(function (c, i) {
       var active = c.id === state.lens;
       return '<button type="button" role="tab" aria-selected="' + active + '" class="lens-tab' + (active ? ' active' : '') +
-        '" data-lens="' + esc(c.id) + '"' + (state.loading ? ' disabled' : '') + '>' +
+        '" data-lens="' + esc(c.id) + '" title="단축키 ' + (i + 1) + '"' + (state.loading ? ' disabled' : '') + '>' +
         '<span class="emoji" aria-hidden="true">' + esc(c.emoji) + '</span>' + esc(c.name) + '</button>';
-    }).join('');
+    });
+    state.customCarts.forEach(function (def) {
+      var tabId = 'custom:' + def.id;
+      var active = tabId === state.lens;
+      tabs.push('<button type="button" role="tab" aria-selected="' + active + '" class="lens-tab lens-custom' + (active ? ' active' : '') +
+        '" data-lens="' + esc(tabId) + '" title="내 말투 · 단축키 5 (AI 렌더는 OpenRouter BYO 키 전용)"' + (state.loading ? ' disabled' : '') + '>' +
+        '<span class="emoji" aria-hidden="true">' + esc(def.emoji || '✍️') + '</span>' + esc(def.name) + '</button>');
+    });
+    tabs.push('<button type="button" class="lens-tab lens-add" data-cart-edit="new" title="내 말투 카트리지 만들기">＋ 내 말투</button>');
+    if (isCustomLens(state.lens)) {
+      tabs.push('<button type="button" class="lens-tab lens-edit" data-cart-edit="current" title="지금 고른 내 말투 편집">✎ 편집</button>');
+    }
+    $('#lensTabs').innerHTML = tabs.join('');
   }
 
   function renderArticle() {
@@ -415,17 +538,24 @@
     var originLink = hasUrl
       ? '<a class="orig-link" id="origLink" href="' + esc(src.url) + '" target="_blank" rel="noopener noreferrer">원문으로 돌아가기 ↗</a>'
       : '<span class="orig-none">원문은 붙여넣은 텍스트입니다</span>';
+    // 로컬 규칙 렌더(붙여넣기 체험 · 샘플에서의 내 말투 미리보기)는 AI 재작성이라고 표기하지 않는다
+    var localPreview = isLocalPreview();
+    var badge = localPreview ? '로컬 규칙 렌더' : 'AI 재작성';
+    var badgeNote = localPreview
+      ? '이 본문은 AI가 다시 쓴 글이 아니라, 수치가 든 문장을 규칙으로 배열한 미리보기입니다. 원문이 본체입니다.'
+      : '이 본문은 AI가 ‘' + esc(cart.name) + '’ 말투로 다시 쓴 글입니다. 원문이 본체입니다.';
     $('#articleHead').innerHTML =
       '<div class="ah-lens"><span class="ah-emoji" aria-hidden="true">' + esc(cart.emoji) + '</span>' +
         '<div><div class="ah-name">' + esc(cart.name) + '</div><div class="ah-tag">' + esc(cart.tagline) + '</div></div></div>' +
       '<div class="ah-actions">' +
         '<label class="toggle"><input type="checkbox" data-action="highlight"' + (state.highlight ? ' checked' : '') + '> 팩트 하이라이트</label>' +
+        '<button type="button" class="btn ghost small" data-action="share" title="AI 재작성·검증 범위·원문 URL 포함 공유용 Markdown 복사">📤 공유용 복사</button>' +
         '<button type="button" class="btn ghost small" data-action="copy">📋 복사</button>' +
         '<button type="button" class="btn ghost small" data-action="md">⬇ .md</button>' +
       '</div>' +
       '<div class="ah-ainote" id="aiRewriteNote">' +
-        '<span class="ai-badge">AI 재작성</span>' +
-        '<span>이 본문은 AI가 ‘' + esc(cart.name) + '’ 말투로 다시 쓴 글입니다. 원문이 본체입니다.</span>' +
+        '<span class="ai-badge">' + badge + '</span>' +
+        '<span>' + badgeNote + '</span>' +
         originLink +
       '</div>';
     var comp = cart.compression || {};
@@ -560,11 +690,15 @@
     var a = FL.analyze(currentRendering(), currentCart(), state.fact);
     flags.push('<span class="flag ' + (a.status === 'ok' ? 'ok' : (a.status === 'warn' ? 'warn' : 'bad')) + '">' +
       (a.status === 'ok' ? '🔒' : (a.status === 'warn' ? '⚠️' : '⛔')) + ' 팩트 ' + a.numericPassed + '/' + a.numericTotal + '</span>');
+    if (isCustomLens(state.lens)) {
+      flags.push('<span class="flag brand" title="이 브라우저 localStorage에만 저장된 카트리지">✍️ 내 말투 · 로컬 저장</span>');
+    }
     if (state.engine === 'sample') {
-      flags.push('<span class="flag brand">📄 내장 샘플 · 즉석 체험</span>');
+      flags.push('<span class="flag brand">📄 내장 샘플 · 무료 변환 0회</span>');
+      if (isLocalPreview()) flags.push('<span class="flag warn">🧪 내 말투 미리보기 · 로컬 규칙 렌더</span>');
     } else if (state.engine === 'paste') {
       flags.push('<span class="flag warn">🧪 로컬 규칙 렌더 (AI 아님)</span>');
-    } else if (state.engine === 'ai') {
+    } else if (state.engine === 'ai') { 
       var fm = (state.meta && state.meta.fact) || {};
       var rm = (state.meta && state.meta.render) || {};
       if (fm.cached || rm.cached) flags.push('<span class="flag">⚡ 24h 캐시</span>');
@@ -582,7 +716,9 @@
   function renderResultNote() {
     var note;
     if (state.engine === 'sample') {
-      note = '내장 샘플: Special Column #40의 fact.json(10 claims)과 렌즈별 사전 작성 원고를 그대로 불러왔습니다. 원문은 GitHub 이슈이며, 수치·조건은 fact.json에서만 옵니다.';
+      note = isCustomLens(state.lens)
+        ? '내장 샘플: Special Column #40의 fact.json을 그대로 쓰고, 내 말투 카트리지는 사전 원고가 없어 로컬 규칙 렌더로 미리보기합니다. AI 서버가 연결되고 OpenRouter BYO 키가 있으면 실제 AI 렌더로 적용됩니다.'
+        : '내장 샘플: Special Column #40의 fact.json(10 claims)과 렌즈별 사전 작성 원고를 그대로 불러왔습니다. 원문은 GitHub 이슈이며, 수치·조건은 fact.json에서만 옵니다.';
     } else if (state.engine === 'paste') {
       note = '로컬 규칙 기반 체험 렌더입니다. AI가 다시 쓴 글이 아니라 붙여넣은 글에서 수치가 든 문장을 뽑아 카트리지 순서로 배열했고, Fact-Lock은 그대로 동작합니다.';
     } else {
@@ -607,6 +743,7 @@
     renderFactCard();
     renderFlags();
     renderResultNote();
+    if (state.compare) renderComparePane();
   }
 
   function setLensDisabled(flag) {
@@ -639,6 +776,13 @@
       return;
     }
     if (state.loading) return;
+    var lens = state.lens;
+    if (isCustomLens(lens) && !hasByoKey() && CARTS[0]) {
+      // 원격 URL의 내 말투 AI 렌더는 BYO 전용 → 키가 없으면 기본 렌즈로 읽고 안내한다
+      lens = CARTS[0].id;
+      state.lens = lens;
+      toast('내 말투 AI 렌더는 OpenRouter BYO 키 전용이라 기본 렌즈로 읽었습니다');
+    }
     state.loading = true;
     state.engine = 'ai';
     state.meta = null;
@@ -651,7 +795,6 @@
       state.renderings = {};
       state.meta = { fact: factRes.meta || {} };
       showProgress('render');
-      var lens = state.lens;
       var renderRes = await apiPost('/api/render', { fact: state.fact, lens: lens, source: pickSource(state.source) }, 60000);
       state.renderings[lens] = renderRes.rendering;
       state.meta.render = renderRes.meta || {};
@@ -659,6 +802,7 @@
       hideProgress();
       $('#result').classList.remove('hidden');
       document.body.classList.add('has-result');
+      recordHistory('url', state.source && state.source.url, state.source && (state.source.title || state.source.site), lens);
       renderAll();
       scrollToResult();
     } catch (err) {
@@ -672,9 +816,16 @@
   async function setLens(id) {
     if (!state.fact || state.loading) return;
     if (id === state.lens && state.renderings[id]) return;
+    if (state.engine === 'ai' && state.online && isCustomLens(id) && !hasByoKey()) {
+      // 원격 URL(서버 AI 렌더)에서 BYO 키 없이 custom을 누른 경우 → 서버 호출 없이 안내 + 키 입력란 포커스
+      renderLensTabs();
+      promptCustomRequiresByo();
+      return;
+    }
+    var prevLens = state.lens;
     state.lens = id;
     renderLensTabs();
-    if (state.renderings[id]) { renderAll(); return; }
+    if (state.renderings[id]) { renderAll(); touchHistoryLens(); return; }
     if (state.engine === 'ai' && state.online) {
       state.loading = true;
       setLensDisabled(true);
@@ -682,24 +833,38 @@
       renderLensTabs();
       renderArticleSkeleton();
       try {
-        var r = await apiPost('/api/render', { fact: state.fact, lens: id, source: pickSource(state.source) }, 60000);
+        var body = { fact: state.fact, lens: id, source: pickSource(state.source) };
+        if (isCustomLens(id)) {
+          // 내 말투: 카트리지 정의는 localStorage에만 있고, 이 요청 1회성으로만 전달된다 (BYO 키 필수)
+          body.lens = 'custom';
+          body.cartridge = currentCart();
+        }
+        var r = await apiPost('/api/render', body, 60000);
         state.renderings[id] = r.rendering;
         state.meta = state.meta || {};
         state.meta.render = r.meta || {};
         state.loading = false;
         hideProgress();
         renderAll();
+        touchHistoryLens();
       } catch (err) {
         state.loading = false;
         hideProgress();
-        showError(err);
+        if (err && err.code === 'custom_requires_byo') {
+          state.lens = prevLens;
+          promptCustomRequiresByo();
+        } else {
+          showError(err);
+        }
         renderAll();
       }
       return;
     }
-    if (state.engine === 'paste') {
+    if (state.engine === 'paste' || state.engine === 'sample') {
+      // 붙여넣기 체험 · 샘플에서의 내 말투: 사전 렌더가 없으므로 규칙 기반 로컬 렌더로 미리보기
       state.renderings[id] = Core.renderLocalLens(state.fact, cartById(id));
       renderAll();
+      touchHistoryLens();
     }
   }
 
@@ -716,10 +881,16 @@
     state.renderings = Object.assign({}, s.renderings);
     state.meta = null;
     state.lastUrl = state.source.url;
+    // 내 말투가 선택된 상태로 샘플을 열면 사전 원고가 없으므로 로컬 규칙 렌더 미리보기를 채운다
+    if (isCustomLens(state.lens)) {
+      var cc = currentCart();
+      if (cc) state.renderings[state.lens] = Core.renderLocalLens(state.fact, cc);
+    }
     var input = $('#urlInput');
     if (input) input.value = state.source.url;
     $('#result').classList.remove('hidden');
     document.body.classList.add('has-result');
+    recordHistory('sample', state.source.url, state.source.title, state.lens);
     renderAll();
     scrollToResult();
   }
@@ -762,7 +933,56 @@
     toast('붙여넣은 글에서 ' + fact.claims.length + '개 claim을 잠갔습니다 (로컬 체험)');
   }
 
-  /* ── 복사 · .md 내려받기 ────────────────────────────────── */
+  /* ── 복사 · 공유용 복사 · .md 내려받기 ─────────────────── */
+  function copyToClipboard(text, okMsg) {
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      toast(ok ? okMsg : '복사에 실패했습니다. 본문을 직접 선택해 복사해 주세요.');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { toast(okMsg); }, fallback);
+    }
+    fallback();
+    return Promise.resolve();
+  }
+
+  function originLabel() {
+    if (state.engine === 'sample') return '내장 샘플';
+    if (state.engine === 'paste') return '붙여넣은 텍스트';
+    return '자동 추출';
+  }
+
+  /* AI 재작성·검증 범위·원문 URL 포함 정직한 공유용 Markdown */
+  function copyShareText() {
+    var md = currentRendering();
+    if (!md) return;
+    var cart = currentCart();
+    var a = FL.analyze(md, cart, state.fact);
+    var text;
+    if (ShareCore && ShareCore.buildShareMarkdown) {
+      text = ShareCore.buildShareMarkdown({
+        rendering: md,
+        source: state.source || {},
+        cartName: cart.name,
+        outputLabel: outputLabel(),
+        originLabel: originLabel(),
+        analysis: a,
+        scope: FL.VERIFICATION_SCOPE ? FL.VERIFICATION_SCOPE.summary : ''
+      });
+    } else {
+      text = md;
+    }
+    copyToClipboard(text, '공유용 Markdown을 복사했습니다 (AI 재작성·검증 범위·원문 URL 포함)');
+  }
+
   async function copyCurrent() {
     var md = currentRendering();
     if (!md) return;
@@ -813,7 +1033,80 @@
     toast('.md 파일로 내려받았습니다 (개인 열람용)');
   }
 
+  function pulseEl(el) {
+    if (!el) return;
+    el.classList.remove('pulse');
+    void el.offsetWidth;
+    el.classList.add('pulse');
+  }
+
+  /* ── 나란히 비교 (원문 근거 ↔ 렌즈 본문) ───────────────── */
+  function renderComparePane() {
+    var pane = $('#comparePane');
+    if (!pane) return;
+    var fact = state.fact || {};
+    var claims = fact.claims || [];
+    var items = claims.map(function (c) {
+      var nums = (c.numbers || []).map(function (n) { return '<span class="fchip">' + esc(n.token) + '</span>'; }).join('');
+      var conds = (c.conditions || []).map(function (x) { return '<span class="fchip cond">' + esc(x) + '</span>'; }).join('');
+      var quote = c.quote
+        ? '<blockquote class="cmp-quote">' + esc(c.quote) + '</blockquote>'
+        : '<div class="cmp-noquote">원문 인용 없음</div>';
+      return '<article class="cmp-item" data-evidence="' + esc(c.id) + '" tabindex="-1">' +
+        '<div class="cmp-item-head"><span class="cid">' + esc(c.id) + '</span>' +
+          '<span class="fshort">' + esc(c.short || '') + '</span>' +
+          '<span class="cstatus ' + esc(c.status || '') + '">' + esc(c.status_ko || c.status || '') + '</span></div>' +
+        '<p class="cmp-stmt">' + esc(c.statement || '') + '</p>' +
+        '<div class="cmp-quote-label">원문에서 그대로 복사한 근거 인용</div>' +
+        quote +
+        ((nums || conds) ? '<div class="fact-chips">' + nums + conds + '</div>' : '') +
+        '<button type="button" class="btn ghost small cmp-jump" data-claim-jump-lens="' + esc(c.id) + '">렌즈에서 이 토큰 보기 →</button>' +
+      '</article>';
+    }).join('');
+    pane.innerHTML =
+      '<div class="side-head"><span class="side-title">📄 원문 근거 (Fact-Lock)</span><span class="pill neutral">' + claims.length + ' claims</span></div>' +
+      '<p class="cmp-note">원문 전체는 보안 원칙상 브라우저로 오지 않습니다. 원문에서 그대로 복사한 짧은 인용과 잠긴 수치만 보여 줍니다. 렌즈 본문의 파란 <mark class="ft">수치</mark>를 누르면 해당 근거로, 여기서 “렌즈에서 이 토큰 보기”를 누르면 본문의 그 토큰으로 이동합니다.</p>' +
+      '<div class="cmp-list">' + (items || '<div class="muted">근거 claim이 없습니다.</div>') + '</div>';
+  }
+
+  function switchCompareView(view) {
+    state.compareView = view === 'source' ? 'source' : 'lens';
+    var grid = $('#resultGrid');
+    if (grid) {
+      grid.classList.toggle('view-source', state.compareView === 'source');
+      grid.classList.toggle('view-lens', state.compareView !== 'source');
+    }
+    $$('#compareSwitch .compare-tab').forEach(function (b) {
+      var on = b.dataset.compareView === state.compareView;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+  }
+
+  function setCompare(on) {
+    state.compare = !!on;
+    var grid = $('#resultGrid');
+    var pane = $('#comparePane');
+    var btn = $('#compareToggle');
+    var sw = $('#compareSwitch');
+    if (grid) grid.classList.toggle('compare', state.compare);
+    if (pane) pane.classList.toggle('hidden', !state.compare);
+    if (sw) sw.classList.toggle('hidden', !state.compare);
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(state.compare));
+      btn.classList.toggle('active', state.compare);
+    }
+    document.body.classList.toggle('compare-on', state.compare);
+    if (state.compare) {
+      renderComparePane();
+      switchCompareView(state.compareView);
+    } else {
+      switchCompareView('lens');
+    }
+  }
+
   function jumpToClaim(id) {
+    if (state.compare && state.compareView !== 'lens') switchCompareView('lens');
     if (!state.highlight) {
       state.highlight = true;
       renderArticle();
@@ -824,9 +1117,262 @@
     for (var i = 0; i < marks.length; i++) if (marks[i].getAttribute('data-claim') === id) { target = marks[i]; break; }
     if (!target) { toast('본문에서 ' + id + ' 토큰 위치를 찾지 못했습니다'); return; }
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    target.classList.remove('pulse');
-    void target.offsetWidth;
-    target.classList.add('pulse');
+    pulseEl(target);
+  }
+
+  /* 렌즈 본문의 팩트 토큰 클릭 → 원문 근거 카드로 스크롤·강조 */
+  function jumpToEvidence(id) {
+    if (!state.compare) setCompare(true);
+    if (state.compareView !== 'source' && window.matchMedia && window.matchMedia('(max-width: 1020px)').matches) switchCompareView('source');
+    var items = $$('#comparePane .cmp-item');
+    var target = null;
+    for (var i = 0; i < items.length; i++) if (items[i].getAttribute('data-evidence') === id) { target = items[i]; break; }
+    if (!target) { toast(id + ' 근거를 원문 인용에서 찾지 못했습니다'); return; }
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    pulseEl(target);
+  }
+
+  /* ── 최근 본 글 히스토리 (메타데이터만: 제목·URL·렌즈·시각 · 원문 본문 미저장) ── */
+  function relTime(iso) {
+    var t = Date.parse(iso);
+    if (isNaN(t)) return '';
+    var diff = Math.max(0, Date.now() - t);
+    var m = Math.floor(diff / 60000);
+    if (m < 1) return '방금 전';
+    if (m < 60) return m + '분 전';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + '시간 전';
+    var d = Math.floor(h / 24);
+    if (d < 7) return d + '일 전';
+    return new Date(t).toISOString().slice(0, 10);
+  }
+
+  function recordHistory(kind, url, title, lens) {
+    if (!HISTORY) return;
+    var entry = HISTORY.add({ kind: kind, url: url || '', title: title || '', lens: lens || state.lens });
+    if (entry) renderRecent();
+  }
+  function touchHistoryLens() {
+    if (!HISTORY || !state.source) return;
+    var kind = state.engine === 'sample' ? 'sample' : 'url';
+    if (kind === 'url' && !/^https?:\/\//i.test(state.source.url || '')) return;
+    var entry = HISTORY.add({
+      kind: kind, url: state.source.url || '', title: state.source.title || state.source.site || '', lens: state.lens
+    }, { touch: false });
+    if (entry) renderRecent();
+  }
+  function renderRecent() {
+    var card = $('#recentCard');
+    var listEl = $('#recentList');
+    if (!card || !listEl) return;
+    var items = HISTORY ? HISTORY.list() : [];
+    card.classList.toggle('hidden', !items.length);
+    listEl.innerHTML = items.map(function (h) {
+      var c = cartById(h.lens);
+      var lensLabel = c ? (c.emoji + ' ' + c.name) : ('렌즈 ' + h.lens);
+      var kindTag = h.kind === 'sample' ? '샘플' : (h.url ? h.url.replace(/^https?:\/\//i, '').split('/')[0] : '');
+      return '<button type="button" class="recent-item" data-history-open="' + esc(h.id) + '" title="다시 열기: ' + esc(h.title) + '">' +
+        '<span class="ri-title">' + esc(h.title || '제목 없음') + '</span>' +
+        '<span class="ri-meta">' + esc(lensLabel) + (kindTag ? ' · ' + esc(kindTag) : '') + (h.at ? ' · ' + esc(relTime(h.at)) : '') + '</span>' +
+      '</button>';
+    }).join('');
+  }
+  function openHistory(id) {
+    if (!HISTORY) return;
+    var items = HISTORY.list();
+    var hit = null;
+    for (var i = 0; i < items.length; i++) if (items[i].id === id) { hit = items[i]; break; }
+    if (!hit) { renderRecent(); return; }
+    var savedLens = hit.lens;
+    var lensOk = isCustomLens(savedLens) ? !!customCartById(savedLens) : (cartById(savedLens).id === savedLens);
+    state.lens = lensOk ? savedLens : ((CARTS[0] && CARTS[0].id) || 'researcher');
+    if (hit.kind === 'sample') { loadSample(); return; }
+    switchMode('url');
+    clearError();
+    var input = $('#urlInput');
+    if (input) input.value = hit.url;
+    runUrl(hit.url);
+  }
+
+  /* ── 테마 (기본은 prefers-color-scheme 따름 · 선택은 localStorage에만) ── */
+  function loadTheme() {
+    var t = null;
+    try { t = localStorage.getItem(THEME_KEY); } catch (e) { t = null; }
+    state.theme = (t === 'light' || t === 'dark') ? t : 'auto';
+    applyTheme();
+    try {
+      var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+      if (mq && mq.addEventListener) mq.addEventListener('change', function () { if (state.theme === 'auto') applyTheme(); });
+    } catch (e) { /* ignore */ }
+  }
+  function effectiveTheme() {
+    if (state.theme === 'dark' || state.theme === 'light') return state.theme;
+    try { return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; } catch (e) { return 'light'; }
+  }
+  function applyTheme() {
+    var eff = effectiveTheme();
+    // CSS는 실제 적용 테마(light|dark)만 본다. state.theme에는 사용자 선택(auto 포함)을 보관
+    document.documentElement.setAttribute('data-theme', eff);
+    var b = $('#themeToggle');
+    if (b) {
+      b.textContent = eff === 'dark' ? '☀️' : '🌙';
+      b.title = '테마: ' + (eff === 'dark' ? '다크' : '라이트') + (state.theme === 'auto' ? ' (시스템 따름)' : '') + ' · 클릭하면 전환 (T)';
+      b.setAttribute('aria-label', '테마 전환 (현재 ' + (eff === 'dark' ? '다크' : '라이트') + ')');
+    }
+  }
+  function toggleTheme() {
+    var next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+    state.theme = next;
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* ignore */ }
+    applyTheme();
+    toast(next === 'dark' ? '다크 테마로 바꿨습니다' : '라이트 테마로 바꿨습니다');
+  }
+
+  /* ── 내 말투 카트리지 편집기 (localStorage 전용) ────────── */
+  function openCartDialog(def) {
+    var dlg = $('#cartDialog');
+    if (!dlg) return;
+    var d = def && def.id ? def : null;
+    $('#cartDialogTitle').textContent = d ? '내 말투 카트리지 편집' : '새 내 말투 카트리지';
+    $('#cartId').value = d ? d.id : '';
+    $('#cartName').value = d ? d.name : '';
+    $('#cartEmoji').value = d ? d.emoji : '';
+    $('#cartAudience').value = d ? d.audience : '';
+    $('#cartEnding').value = d ? d.ending : '';
+    $('#cartSummary').value = d ? d.summaryLen : 40;
+    $('#cartAnalogy').checked = !!(d && d.analogy);
+    $('#cartBanned').value = d ? (d.banned || []).join(', ') : '';
+    $('#cartDelete').classList.toggle('hidden', !d);
+    if (typeof dlg.showModal === 'function') {
+      try { if (!dlg.open) dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
+    } else {
+      dlg.setAttribute('open', '');
+    }
+    setTimeout(function () { var n = $('#cartName'); if (n && n.focus) n.focus(); }, 30);
+  }
+  function closeCartDialog() {
+    var dlg = $('#cartDialog');
+    if (!dlg) return;
+    if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+    else dlg.removeAttribute('open');
+  }
+  function saveCartFromForm() {
+    if (!CUSTOM) return;
+    var res = CUSTOM.save({
+      id: ($('#cartId').value || '').trim() || undefined,
+      name: $('#cartName').value,
+      emoji: $('#cartEmoji').value,
+      audience: $('#cartAudience').value,
+      ending: $('#cartEnding').value,
+      analogy: $('#cartAnalogy').checked,
+      summaryLen: $('#cartSummary').value,
+      banned: $('#cartBanned').value
+    });
+    if (!res.ok) {
+      if (res.error === 'max_carts') toast('내 말투는 최대 ' + (CustomCart ? CustomCart.MAX_CARTS : 5) + '개까지 저장할 수 있습니다');
+      else toast('카트리지 이름을 입력해 주세요');
+      var n = $('#cartName');
+      if (n && n.focus) n.focus();
+      return;
+    }
+    reloadCustomCarts();
+    closeCartDialog();
+    var tabId = 'custom:' + res.cart.id;
+    toast('“' + res.cart.name + '” 말투를 이 브라우저에 저장했습니다');
+    if (state.fact) setLens(tabId);
+    else renderLensTabs();
+  }
+  function deleteCartFromDialog() {
+    var id = ($('#cartId').value || '').trim();
+    if (!id || !CUSTOM) return;
+    var wasActive = state.lens === 'custom:' + id;
+    CUSTOM.remove(id);
+    reloadCustomCarts();
+    closeCartDialog();
+    if (wasActive && state.fact) {
+      if (!state.renderings[state.lens] && (state.engine === 'paste' || state.engine === 'sample')) {
+        state.renderings[state.lens] = Core.renderLocalLens(state.fact, currentCart());
+      }
+      renderAll();
+    } else {
+      renderLensTabs();
+    }
+    toast('카트리지를 삭제했습니다 (이 브라우저에서만)');
+  }
+
+  /* ── 키보드 단축키 ──────────────────────────────────────── */
+  function isTypingTarget(t) {
+    if (!t) return false;
+    var tag = (t.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || !!t.isContentEditable;
+  }
+  function onKeydown(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var dlg = $('#cartDialog');
+    if (e.key === 'Escape') {
+      if (dlg && dlg.open) { e.preventDefault(); closeCartDialog(); return; }
+      if (state.compare) { setCompare(false); return; }
+      return;
+    }
+    if (isTypingTarget(e.target)) return;
+    if (dlg && dlg.open) return;
+    var k = String(e.key || '').toLowerCase();
+    if (k >= '1' && k <= '4') {
+      if (!state.fact || state.loading) return;
+      var c = CARTS[Number(k) - 1];
+      if (c) { e.preventDefault(); setLens(c.id); }
+      return;
+    }
+    if (k === '5') {
+      if (!state.fact || state.loading) return;
+      e.preventDefault();
+      if (state.customCarts.length) setLens('custom:' + state.customCarts[0].id);
+      else openCartDialog(null);
+      return;
+    }
+    if (k === 'd') {
+      if (!state.fact) return;
+      e.preventDefault();
+      setCompare(!state.compare);
+      return;
+    }
+    if (k === 't') { e.preventDefault(); toggleTheme(); }
+  }
+
+  /* ── PWA: 설치 버튼(beforeinstallprompt) · 서비스 워커 등록 ── */
+  var deferredInstall = null;
+  function initPwa() {
+    var btn = $('#installBtn');
+    try {
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches && btn) btn.classList.add('hidden');
+    } catch (e) { /* ignore */ }
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredInstall = e;
+      if (btn) btn.classList.remove('hidden');
+    });
+    window.addEventListener('appinstalled', function () {
+      deferredInstall = null;
+      if (btn) btn.classList.add('hidden');
+      toast('앱으로 설치했습니다 — 홈 화면에서 열 수 있습니다');
+    });
+    if (btn) {
+      btn.addEventListener('click', function () {
+        if (!deferredInstall) { toast('브라우저 메뉴의 “홈 화면에 추가”로 설치할 수 있습니다'); return; }
+        var ev = deferredInstall;
+        deferredInstall = null;
+        try { ev.prompt(); } catch (e) { /* ignore */ }
+        if (ev.userChoice && ev.userChoice.then) {
+          ev.userChoice.then(function () { btn.classList.add('hidden'); }, function () { btn.classList.add('hidden'); });
+        }
+      });
+    }
+    if (!('serviceWorker' in navigator)) return;
+    var local = location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname === '[::1]';
+    if (location.protocol !== 'https:' && !local) return;
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function () { /* SW 실패해도 앱은 그대로 동작 */ });
+    });
   }
 
   /* ── BYO 키 (기본 페이지 메모리 · 명시적 체크 시에만 localStorage) ── */
@@ -913,6 +1459,12 @@
     });
 
     $('#lensTabs').addEventListener('click', function (e) {
+      var edit = e.target && e.target.closest ? e.target.closest('[data-cart-edit]') : null;
+      if (edit) {
+        if (edit.dataset.cartEdit === 'current') openCartDialog(customCartById(state.lens));
+        else openCartDialog(null);
+        return;
+      }
       var btn = e.target && e.target.closest ? e.target.closest('.lens-tab') : null;
       if (btn && btn.dataset.lens) setLens(btn.dataset.lens);
     });
@@ -921,7 +1473,53 @@
       if (!el) return;
       if (el.dataset.action === 'copy') copyCurrent();
       else if (el.dataset.action === 'md') downloadMd();
+      else if (el.dataset.action === 'share') copyShareText();
+      else if (el.dataset.action === 'compare') setCompare(!state.compare);
     });
+    // 렌즈 본문의 팩트 잠금 토큰 클릭 → 원문 근거(인용)로 스크롤·강조
+    $('#articleBody').addEventListener('click', function (e) {
+      var mark = e.target && e.target.closest ? e.target.closest('mark.ft[data-claim]') : null;
+      if (mark && mark.getAttribute('data-claim')) jumpToEvidence(mark.getAttribute('data-claim'));
+    });
+    var compareBtn = $('#compareToggle');
+    if (compareBtn) compareBtn.addEventListener('click', function () { setCompare(!state.compare); });
+    var compareSwitch = $('#compareSwitch');
+    if (compareSwitch) {
+      compareSwitch.addEventListener('click', function (e) {
+        var tab = e.target && e.target.closest ? e.target.closest('[data-compare-view]') : null;
+        if (tab) switchCompareView(tab.dataset.compareView);
+      });
+    }
+    var comparePane = $('#comparePane');
+    if (comparePane) {
+      comparePane.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('[data-claim-jump-lens]') : null;
+        if (btn) jumpToClaim(btn.dataset.claimJumpLens);
+      });
+    }
+    var recentList = $('#recentList');
+    if (recentList) {
+      recentList.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('[data-history-open]') : null;
+        if (btn) openHistory(btn.dataset.historyOpen);
+      });
+    }
+    var historyClear = $('#historyClear');
+    if (historyClear) {
+      historyClear.addEventListener('click', function () {
+        if (HISTORY) HISTORY.clear();
+        renderRecent();
+        toast('최근 본 글 기록을 지웠습니다 (원문 본문은 저장한 적이 없습니다)');
+      });
+    }
+    var themeBtn = $('#themeToggle');
+    if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
+    // 내 말투 카트리지 다이얼로그
+    $('#cartClose').addEventListener('click', closeCartDialog);
+    $('#cartCancel').addEventListener('click', closeCartDialog);
+    $('#cartDelete').addEventListener('click', deleteCartFromDialog);
+    $('#cartForm').addEventListener('submit', function (e) { e.preventDefault(); saveCartFromForm(); });
+    document.addEventListener('keydown', onKeydown);
     $('#articleCard').addEventListener('change', function (e) {
       var t = e.target;
       if (t && t.dataset && t.dataset.action === 'highlight') {
@@ -947,9 +1545,7 @@
         ta.focus();
       } else if (act === 'byo') {
         clearError();
-        $('#byoDetails').open = true;
-        $('#byoDetails').scrollIntoView({ behavior: 'smooth', block: 'center' });
-        setTimeout(function () { $('#byoKey').focus(); }, 350);
+        openByoPanel();
       }
     });
     $('#byoSave').addEventListener('click', saveByo);
@@ -958,25 +1554,61 @@
     if (remEl) remEl.addEventListener('change', saveByo); // 체크 해제 즉시 localStorage에서 삭제
   }
 
+  function cleanShareUrl() {
+    try { window.history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ }
+  }
+
+  function handleShareQuery(params) {
+    if (!ShareCore || !ShareCore.parseShareQuery) return;
+    var share = ShareCore.parseShareQuery(location.search);
+    if (share.kind !== 'none') showShareNotice();
+    if (share.kind === 'url') {
+      $('#urlInput').value = share.url;
+      cleanShareUrl();
+      runUrl(share.url); // 온라인이면 바로 추출, 오프라인이면 offline 안내 카드
+    } else if (share.kind === 'paste') {
+      switchMode('paste');
+      $('#pasteInput').value = share.text;
+      updatePasteCount();
+      cleanShareUrl();
+      runPaste(share.text);
+    } else if (share.kind === 'text') {
+      switchMode('paste');
+      $('#pasteInput').value = share.text;
+      updatePasteCount();
+      cleanShareUrl();
+      toast('공유된 텍스트를 붙여넣기 칸에 채웠습니다 (120자 이상이면 분석)');
+    }
+  }
+
   function init() {
+    loadTheme();
     loadByo();
+    reloadCustomCarts();
     bind();
+    initPwa();
     switchMode('url');
     updatePasteCount();
+    renderLensTabs();
+    renderRecent();
     renderStatus();
     var params = new URLSearchParams(location.search);
     probeApi().then(function () {
+      renderQuota();
       if (params.get('sample') || params.get('demo') === 'sample') {
         loadSample();
       } else if (params.get('mode') === 'paste') {
         switchMode('paste');
         if (SAMPLES.pasteDemo) { $('#pasteInput').value = SAMPLES.pasteDemo; updatePasteCount(); }
-      } else if (params.get('url') && state.online) {
-        $('#urlInput').value = params.get('url');
-        runUrl(params.get('url'));
+      } else {
+        handleShareQuery(params);
       }
     });
-    window.__urlLens = { state: state, loadSample: loadSample, runPaste: runPaste, runUrl: runUrl, switchMode: switchMode, setLens: setLens };
+    window.__urlLens = {
+      state: state, loadSample: loadSample, runPaste: runPaste, runUrl: runUrl,
+      switchMode: switchMode, setLens: setLens, setCompare: setCompare, toggleTheme: toggleTheme,
+      openCartDialog: openCartDialog, saveCartFromForm: saveCartFromForm, renderRecent: renderRecent
+    };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

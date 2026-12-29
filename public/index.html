@@ -5,10 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="description" content="URL 하나로 수치·단위·조건·불확실성을 fact.json에 잠그고, 고른 말투로만 다시 읽는 AIorSI URL Lens Reader">
-  <meta name="theme-color" content="#f5f7fb">
+  <meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Lens Reader">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>URL Lens Reader · AIorSI</title>
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ccircle cx='14' cy='14' r='7' fill='none' stroke='white' stroke-width='2.6'/%3E%3Cpath d='M19.5 19.5 25 25' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -24,6 +32,9 @@
       <span class="brand-app">URL Lens Reader</span>
     </a>
     <div class="topbar-right">
+      <span id="quotaPill" class="quota-pill" title="오늘의 무료 변환 한도">무료 변환 한도 확인 중</span>
+      <button type="button" id="installBtn" class="icon-btn hidden" title="앱으로 설치" aria-label="앱으로 설치">📲<span class="ib-label"> 설치</span></button>
+      <button type="button" id="themeToggle" class="icon-btn" title="다크/라이트 테마 전환 (T)" aria-label="다크/라이트 테마 전환">🌙</button>
       <span id="apiStatus" class="status-pill offline" title="API 연결 상태">
         <span class="dot" aria-hidden="true"></span><span class="label">로컬 체험 모드</span>
       </span>
@@ -82,6 +93,8 @@
         </div>
       </div>
 
+      <p class="muted small hidden" id="shareNote" role="note"></p>
+
       <details class="byo" id="byoDetails">
         <summary>🔑 내 OpenRouter 키로 상위 모델 쓰기 <span class="muted small">(선택 · 기본은 페이지 메모리에만 보관, 창을 닫으면 삭제)</span></summary>
         <div class="byo-grid">
@@ -108,6 +121,14 @@
       </details>
     </section>
 
+    <section class="recent card hidden" id="recentCard" aria-label="최근 본 글">
+      <div class="recent-head">
+        <div class="recent-title">🕘 최근 본 글 <span class="muted small">제목·URL·렌즈·시각만 이 브라우저에 저장 · 원문 본문 미저장</span></div>
+        <button type="button" class="btn ghost small" id="historyClear">전체 삭제</button>
+      </div>
+      <div class="recent-list" id="recentList"></div>
+    </section>
+
     <section id="progress" class="progress card hidden" aria-live="polite">
       <div class="progress-icon" aria-hidden="true"><span class="spinner"></span></div>
       <div class="progress-main">
@@ -127,7 +148,17 @@
         <div class="result-flags" id="resultFlags"></div>
       </div>
 
-      <div class="result-grid">
+      <div class="compare-toolbar">
+        <button type="button" class="btn ghost small compare-toggle" id="compareToggle" data-action="compare" aria-pressed="false">⇆ 원문 ↔ 렌즈 나란히 비교 <kbd>D</kbd></button>
+        <div class="compare-switch hidden" id="compareSwitch" role="tablist" aria-label="비교 화면 전환">
+          <button type="button" class="compare-tab active" data-compare-view="lens" role="tab" aria-selected="true">렌즈</button>
+          <button type="button" class="compare-tab" data-compare-view="source" role="tab" aria-selected="false">원문 근거</button>
+        </div>
+      </div>
+
+      <div class="result-grid" id="resultGrid">
+        <aside class="compare-pane card hidden" id="comparePane" aria-label="원문 근거 (Fact-Lock)"></aside>
+
         <article class="article-card card" id="articleCard">
           <div class="article-head" id="articleHead"></div>
           <div class="article-compress" id="articleCompress"></div>
@@ -152,22 +183,59 @@
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5 21 21"></path></svg>
         </span>
         <span>AIorSI · URL Lens Reader</span>
-        <span class="muted small">v0.1 MVP</span>
+        <span class="muted small">v0.3</span>
       </div>
       <p>이 글은 원문의 구조화·요약이며, 표현은 AI가 카트리지에 맞춰 다시 쓴 것입니다. 원문이 본체이며, 복사·내려받기는 개인 열람용입니다. 공개 게시·재판매를 금지합니다.</p>
       <p class="muted small">무가입 · 광고/추적 스크립트 없음 · <code>noindex</code> · 수치·단위·조건·표지 보존까지만 보장(NLI 의미 대조는 v1.1)</p>
+      <p class="muted small shortcuts-hint">⌨️ 단축키: <kbd>1</kbd>~<kbd>4</kbd> 렌즈 전환 · <kbd>5</kbd> 내 말투 · <kbd>D</kbd> 원문↔렌즈 나란히 비교 · <kbd>T</kbd> 테마 · <kbd>Esc</kbd> 패널 닫기</p>
+      <p class="muted small">저장 위치: OpenRouter 키(직접 저장한 경우만)·내 말투 카트리지·최근 본 글 메타데이터·테마 설정은 이 브라우저 localStorage에만 있고 서버로 저장되지 않습니다. 직접 입력창에 붙여넣은 텍스트는 원격 AI를 호출하지 않으면 서버로 보내지 않습니다. 다만 Android 공유 시트로 공유하면 URL·텍스트가 <code>GET /?url=&amp;text=</code> 요청 주소에 실려 호스팅 엣지·액세스 로그에 닿을 수 있으니, 민감한 비공개 텍스트는 공유 시트 대신 직접 붙여넣어 주세요.</p>
       <div class="verify-status" id="verifyStatus">
-        <div class="vs-row ok"><span class="vs-dot" aria-hidden="true"></span><b>로컬·모의 환경 검증 완료</b> — Node 단위·통합 테스트(목 fetch/KV/AI) + Playwright E2E(dev-server 목 AI) 통과</div>
-        <div class="vs-row pending"><span class="vs-dot" aria-hidden="true"></span><b>실제 Cloudflare 런타임 미검증</b> — HTMLRewriter 추출 · Workers AI/OpenRouter 실호출 · DoH · KV는 배포 후 첫 E2E로 실측 예정. 커스텀 도메인 <code>reader.aicelllab.com</code> 연결은 2027-01-05 AdSense 재확인 이후로 보류(기본 테스트 배포는 <code>workers.dev</code>/<code>pages.dev</code>).</div>
+        <div class="vs-row ok"><span class="vs-dot" aria-hidden="true"></span><span class="vs-text"><b>로컬·모의 환경 검증 완료</b> — Node 단위·통합 테스트(목 fetch/KV/AI) + Playwright E2E(dev-server 목 AI) 통과</span></div>
+        <div class="vs-row pending"><span class="vs-dot" aria-hidden="true"></span><span class="vs-text"><b>실제 Cloudflare 런타임 미검증</b> — HTMLRewriter 추출 · Workers AI/OpenRouter 실호출 · DoH · KV는 배포 후 첫 E2E로 실측 예정. 커스텀 도메인 <code>reader.aicelllab.com</code> 연결은 2027-01-05 AdSense 재확인 이후로 보류(기본 테스트 배포는 <code>workers.dev</code>/<code>pages.dev</code>).</span></div>
       </div>
     </div>
   </footer>
+
+  <dialog id="cartDialog" class="cart-dialog card" aria-labelledby="cartDialogTitle">
+    <form id="cartForm" class="cart-form" novalidate>
+      <div class="cart-head">
+        <h2 id="cartDialogTitle">내 말투 카트리지</h2>
+        <button type="button" class="btn ghost small" id="cartClose" aria-label="닫기">✕</button>
+      </div>
+      <p class="muted small cart-note">이 브라우저의 localStorage에만 저장합니다. 서버 계정·저장소에는 올리지 않고, 렌더 요청 때 선택한 규칙만 fact와 함께 1회성으로 전달됩니다. 샘플·붙여넣기 미리보기는 키 없이 무료로 동작하고, 원격 URL의 AI 렌더에 적용하려면 <b>OpenRouter BYO 키</b>가 필요합니다.</p>
+      <input type="hidden" id="cartId">
+      <div class="cart-grid">
+        <label class="field"><span>이름 *</span><input id="cartName" maxlength="24" required placeholder="예: 주말 편집장"></label>
+        <label class="field"><span>이모지</span><input id="cartEmoji" maxlength="4" placeholder="✍️"></label>
+        <label class="field cart-wide"><span>대상 독자</span><input id="cartAudience" maxlength="80" placeholder="예: 논문을 처음 읽는 후배"></label>
+        <label class="field cart-wide"><span>어조</span><input id="cartEnding" maxlength="120" placeholder="예: ~해요 구어체, 짧게 끊기" list="endingList"></label>
+        <datalist id="endingList">
+          <option value="~다 문어체. 짧고 담백하게"></option>
+          <option value="~해요 구어체. 다정하지만 과장 없이"></option>
+          <option value="~합니다 평서. 결론을 먼저"></option>
+          <option value="~입니다 격식체. 끝에 한 줄 판단"></option>
+        </datalist>
+        <label class="field"><span>한 줄 요약 길이 (글자)</span><input id="cartSummary" type="number" min="20" max="120" step="5" value="40"></label>
+        <label class="field cart-check"><input type="checkbox" id="cartAnalogy"> 비유 허용 (글 전체 1개 · 〔비유〕 표시)</label>
+        <label class="field cart-wide"><span>금지어 (쉼표 또는 줄바꿈으로 구분)</span><textarea id="cartBanned" rows="2" maxlength="300" placeholder="예: 혁신, 압도적, 결론적으로"></textarea></label>
+      </div>
+      <div class="cart-actions">
+        <button type="button" class="btn ghost small hidden" id="cartDelete">삭제</button>
+        <span class="cart-spacer"></span>
+        <button type="button" class="btn ghost small" id="cartCancel">취소</button>
+        <button type="submit" class="btn primary small" id="cartSave">저장하고 적용</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="cartridges.js"></script>
   <script src="lens-core.js"></script>
   <script src="byo-store.js"></script>
+  <script src="share-core.js"></script>
+  <script src="custom-cart.js"></script>
+  <script src="history-store.js"></script>
   <script src="samples.js"></script>
   <script src="app.js"></script>
 </body>

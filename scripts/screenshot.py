@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -339,6 +340,33 @@ def main():
             apage.wait_for_timeout(600)
             checks['ai_flow_byo_open_focus'] = apage.evaluate("document.querySelector('#byoDetails').open && document.activeElement && document.activeElement.id === 'byoKey'")
             assert checks['ai_flow_byo_open_focus'], checks
+
+            # 내 말투(custom) + BYO 키 없음: 서버 호출 없이 안내 카드 + BYO 키 입력란 열림·포커스
+            renders_before_custom = list(state_box['render_lens'])
+            apage.evaluate("window.__urlLens.openCartDialog(null)")
+            apage.fill('#cartName', 'E2E 말투')
+            apage.click('#cartSave')
+            apage.wait_for_selector('#errorBox:not(.hidden) .err-code')
+            checks['ai_flow_custom_error_code'] = apage.inner_text('#errorBox .err-code')
+            checks['ai_flow_custom_error_msg'] = apage.inner_text('#errorBox .err-msg')
+            apage.wait_for_timeout(600)
+            checks['ai_flow_custom_byo_focus'] = apage.evaluate("document.querySelector('#byoDetails').open && document.activeElement && document.activeElement.id === 'byoKey'")
+            checks['ai_flow_custom_no_request'] = (list(state_box['render_lens']) == renders_before_custom)
+            assert checks['ai_flow_custom_error_code'] == 'custom_requires_byo', checks
+            assert 'OpenRouter BYO 키 전용' in checks['ai_flow_custom_error_msg'], checks
+            assert checks['ai_flow_custom_byo_focus'], checks
+            assert checks['ai_flow_custom_no_request'], checks
+
+            # 공유 시트 GET ?text= 로 열면 공유 로그 노출 안내(#shareNote)가 보인다
+            spage = a_ctx.new_page()
+            spage.on('console', lambda m: console_errors.append('share-flow: ' + m.text) if m.type == 'error' else None)
+            spage.on('pageerror', lambda e: page_errors.append('share-flow: ' + str(e)))
+            spage.goto(base + '/?text=' + urllib.parse.quote('공유 메모 테스트'), wait_until='networkidle')
+            spage.wait_for_selector('#shareNote:not(.hidden)')
+            checks['share_note'] = spage.inner_text('#shareNote')
+            assert '호스팅 엣지·액세스 로그' in checks['share_note'], checks
+            assert '직접 입력창에 붙여넣' in checks['share_note'], checks
+            spage.close()
             a_ctx.close()
 
             mctx.close()
