@@ -1,0 +1,21 @@
+{
+  "name": "url-lens-reader",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AIorSI URL Lens Reader — URL 하나로 수치·단위·조건·불확실성을 fact.json에 잠그고 말투만 바꿔 읽는 무가입 웹 리더 (Cloudflare Pages + Workers)",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "dev": "node scripts/dev-server.mjs",
+    "dev:worker": "wrangler dev",
+    "deploy:worker": "wrangler deploy",
+    "deploy:pages": "wrangler pages deploy public --project-name url-lens-reader",
+    "samples": "node scripts/build-samples.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

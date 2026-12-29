@@ -1,0 +1,57 @@
+# AIorSI URL Lens Reader — Cloudflare Worker + Static Assets
+#
+# 【배포 기준 (2026-12-29 의견 반영)】
+# - 1차 테스트 배포는 workers.dev / pages.dev 기준. 이 파일에는 routes·custom_domain(커스텀 도메인)을 넣지 않는다.
+#   · 단일 Worker 배포: npx wrangler deploy → https://url-lens-reader.<account-subdomain>.workers.dev
+#   · Pages(정적) + same-origin /api 프록시 안내는 README 6절 참고 (pages.dev)
+# - 커스텀 도메인 reader.aicelllab.com 연결은 2027-01-05 AdSense 재확인 이후로 보류 (AdSense 검토 중인 본 사이트와
+#   같은 도메인 계열로 묶이면 심사 변수만 늘어남 — Muse 의견).
+# - GitHub 레포 생성·실제 Cloudflare 배포는 사용자 최종 확인 후 진행한다.
+#
+# 배포: 1) npx wrangler login  2) npx wrangler kv namespace create CACHE → id 채우기  3) npx wrangler deploy
+name = "url-lens-reader"
+main = "worker/src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# 정적 프론트엔드(public/)를 같은 Worker가 서빙한다 (run_worker_first=true → 모든 요청이 Worker를 거쳐
+# 정적 응답에도 CSP·X-Robots-Tag 헤더를 붙인다). 정적 자산 요청은 무료·무제한.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+# ── 환경 변수 ─────────────────────────────────────────────
+[vars]
+# 무료 경로: Cloudflare Workers AI 모델 (계정에 [ai] 바인딩이 있으면 키 시크릿 불필요)
+# 중형 추천: "@cf/openai/gpt-oss-20b" · 대안: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" (Neurons 소모 큼)
+AI_MODEL = "@cf/openai/gpt-oss-20b"
+# BYO(OpenRouter) 기본 모델 — 사용자가 모델을 비워 두면 이 값을 쓴다
+OPENROUTER_MODEL = "openai/gpt-4o-mini"
+# CORS: Worker가 정적 페이지를 함께 서빙하면 같은 오리진은 자동 허용이므로 비워 두어도 된다.
+# 정적 프론트를 Cloudflare Pages(pages.dev)에 둘 때는 그 오리진을 쉼표로 나열한다.
+# 예: "https://url-lens-reader.pages.dev"   (커스텀 도메인 reader.aicelllab.com은 2027-01-05 이후 보류 — 넣지 않는다)
+ALLOWED_ORIGINS = ""
+# 로컬 개발(http://localhost:*, http://127.0.0.1:*) Origin 허용 여부
+ALLOW_LOCAL_ORIGINS = "true"
+# 일일 Workers AI 예산 상한 (Neurons 추정치). 초과 시 무료 경로를 닫고 BYO 키를 안내한다.
+DAILY_NEURON_BUDGET = "8000"
+# AI 호출 1회당 추정 Neurons (모델·프롬프트 길이에 따라 다름 — 1주차 실측으로 교체)
+NEURONS_PER_CALL = "45"
+# IP별 분당 요청 상한
+RATE_LIMIT_PER_MIN = "6"
+# 도메인 옵트아웃 블록리스트 (쉼표 구분, 하위 도메인 포함). 예: "example.com, news.example.org"
+BLOCKED_DOMAINS = ""
+
+# ── Workers AI 바인딩 (무료 경로) ─────────────────────────
+[ai]
+binding = "AI"
+
+# ── KV: fact/렌더 24h 캐시 · 일일 예산 카운터 · 레이트리밋 · 도메인 차단 목록 ──
+# KV Free: 읽기 10만/일 · 쓰기 1,000/일 · 저장 1GB
+# `npx wrangler kv namespace create CACHE` 출력의 id를 아래에 채운다.
+# (KV를 지우거나 이 블록을 주석 처리해도 Worker는 동작한다 — 캐시·예산·레이트리밋만 꺼짐)
+[[kv_namespaces]]
+binding = "CACHE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+preview_id = "REPLACE_WITH_KV_PREVIEW_ID"

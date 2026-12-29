@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="URL 하나로 수치·단위·조건·불확실성을 fact.json에 잠그고, 고른 말투로만 다시 읽는 AIorSI URL Lens Reader">
+  <meta name="theme-color" content="#f5f7fb">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://openrouter.ai; base-uri 'none'; form-action 'none'">
+  <title>URL Lens Reader · AIorSI</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ccircle cx='14' cy='14' r='7' fill='none' stroke='white' stroke-width='2.6'/%3E%3Cpath d='M19.5 19.5 25 25' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="bg-decor" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="AIorSI URL Lens Reader 홈">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5 21 21"></path></svg>
+      </span>
+      <span class="brand-name">AIorSI</span>
+      <span class="brand-sep" aria-hidden="true">/</span>
+      <span class="brand-app">URL Lens Reader</span>
+    </a>
+    <div class="topbar-right">
+      <span id="apiStatus" class="status-pill offline" title="API 연결 상태">
+        <span class="dot" aria-hidden="true"></span><span class="label">로컬 체험 모드</span>
+      </span>
+    </div>
+  </header>
+
+  <main class="page" id="app">
+    <section class="hero" id="hero">
+      <div class="hero-eyebrow">
+        <span>Fact-Lock Layer</span><i aria-hidden="true"></i><span>무가입</span><i aria-hidden="true"></i><span>원문 재배포 없음</span>
+      </div>
+      <h1 class="hero-title">URL 하나로, <span class="grad">수치와 조건을 잠근</span><br class="br-wide"> 렌즈 브리핑</h1>
+      <p class="hero-sub">원문을 그대로 옮기지 않습니다. 수치·단위·조건·불확실성을 <code>fact.json</code>에 잠그고, 고른 말투로만 다시 씁니다. 결과에는 언제나 원문 링크가 붙습니다.</p>
+      <div class="hero-flow" aria-hidden="true">
+        <span class="flow-step"><b>1</b> URL 입력</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step"><b>2</b> 원문 추출</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step"><b>3</b> fact.json 잠금</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step"><b>4</b> 렌즈 렌더 · Fact-Lock</span>
+      </div>
+    </section>
+
+    <section class="composer card" id="composer" aria-label="URL 또는 텍스트 입력">
+      <div class="mode-tabs" role="tablist" aria-label="입력 방식">
+        <button type="button" class="mode-tab active" data-mode="url" role="tab" aria-selected="true">🔗 URL로 읽기</button>
+        <button type="button" class="mode-tab" data-mode="paste" role="tab" aria-selected="false">📋 텍스트 붙여넣기</button>
+      </div>
+
+      <div class="composer-body" id="modeUrl">
+        <form id="urlForm" class="url-form" autocomplete="off" novalidate>
+          <div class="url-field">
+            <span class="url-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.5 1.5"></path><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.5-1.5"></path></svg>
+            </span>
+            <input id="urlInput" name="url" type="url" inputmode="url" placeholder="https://example.com/article — 읽고 싶은 글의 주소" aria-label="읽을 URL" maxlength="2048" required>
+          </div>
+          <button type="submit" class="btn primary" id="urlSubmit"><span>렌즈로 읽기</span><span aria-hidden="true">→</span></button>
+        </form>
+        <div class="composer-hints">
+          <span class="hint-label">바로 체험</span>
+          <button type="button" class="chip" id="sampleBtn">📄 예시: Special Column #40 <em>Build the Tunnel First</em></button>
+          <button type="button" class="chip" id="pasteDemoBtn">📋 붙여넣기 예시 채우기</button>
+        </div>
+      </div>
+
+      <div class="composer-body hidden" id="modePaste">
+        <textarea id="pasteInput" class="paste-area" rows="5" placeholder="기사 본문을 붙여넣으면 규칙 기반으로 수치를 잠근 fact.json을 만들고, 로컬에서 바로 렌즈를 테스트합니다. (체험용 · 120자 이상)" aria-label="붙여넣을 기사 본문"></textarea>
+        <div class="paste-actions">
+          <div class="paste-left">
+            <button type="button" class="chip" id="pasteDemoFill">📋 예시 문단 채우기</button>
+            <span class="muted small" id="pasteCount">0자 · 최소 120자</span>
+          </div>
+          <button type="button" class="btn primary" id="pasteSubmit"><span>팩트 잠그기</span><span aria-hidden="true">→</span></button>
+        </div>
+      </div>
+
+      <details class="byo" id="byoDetails">
+        <summary>🔑 내 OpenRouter 키로 상위 모델 쓰기 <span class="muted small">(선택 · 키는 이 브라우저에만 저장)</span></summary>
+        <div class="byo-grid">
+          <label class="field field-key"><span>OpenRouter API Key</span>
+            <input id="byoKey" type="password" placeholder="sk-or-v1-…" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field field-model"><span>모델</span>
+            <input id="byoModel" type="text" placeholder="openai/gpt-4o-mini" list="modelList" autocomplete="off" spellcheck="false">
+            <datalist id="modelList">
+              <option value="openai/gpt-4o-mini"></option>
+              <option value="google/gemini-2.5-flash"></option>
+              <option value="anthropic/claude-3.5-haiku"></option>
+              <option value="openai/gpt-4.1-mini"></option>
+            </datalist>
+          </label>
+          <div class="byo-btns">
+            <button type="button" class="btn ghost small" id="byoSave">저장</button>
+            <button type="button" class="btn ghost small" id="byoClear">지우기</button>
+          </div>
+        </div>
+        <p class="muted small byo-note">키는 이 브라우저의 localStorage에만 보관되며, AI 요청 1회성으로만 전달됩니다. 서버에 저장하거나 로그에 남기지 않습니다. 비워 두면 무료 Workers AI 경로로 동작합니다.</p>
+      </details>
+    </section>
+
+    <section id="progress" class="progress card hidden" aria-live="polite">
+      <div class="progress-icon" aria-hidden="true"><span class="spinner"></span></div>
+      <div class="progress-main">
+        <div class="progress-title" id="progressTitle">원문을 읽고 팩트를 잠그는 중…</div>
+        <div class="progress-steps" id="progressSteps"></div>
+        <div class="progress-bar"><i></i></div>
+      </div>
+    </section>
+
+    <section id="errorBox" class="errorbox card hidden" role="alert"></section>
+
+    <section id="result" class="result hidden" aria-live="polite">
+      <div class="source-strip card" id="sourceStrip"></div>
+
+      <div class="lens-row">
+        <div class="lens-tabs" id="lensTabs" role="tablist" aria-label="말투 카트리지"></div>
+        <div class="result-flags" id="resultFlags"></div>
+      </div>
+
+      <div class="result-grid">
+        <article class="article-card card" id="articleCard">
+          <div class="article-head" id="articleHead"></div>
+          <div class="article-compress" id="articleCompress"></div>
+          <div class="article-legend" id="articleLegend"></div>
+          <div class="article-body markdown" id="articleBody"></div>
+        </article>
+
+        <aside class="sidebar">
+          <section class="card lock-card" id="lockCard"></section>
+          <section class="card fact-card" id="factCard"></section>
+        </aside>
+      </div>
+
+      <p class="result-note" id="resultNote"></p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark small" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5 21 21"></path></svg>
+        </span>
+        <span>AIorSI · URL Lens Reader</span>
+        <span class="muted small">v0.1 MVP</span>
+      </div>
+      <p>이 글은 원문의 구조화·요약이며, 표현은 AI가 카트리지에 맞춰 다시 쓴 것입니다. 원문이 본체이며, 복사·내려받기는 개인 열람용입니다. 공개 게시·재판매를 금지합니다.</p>
+      <p class="muted small">무가입 · 광고/추적 스크립트 없음 · <code>noindex</code> · 수치·단위·조건·표지 보존까지만 보장(NLI 의미 대조는 v1.1)</p>
+      <div class="verify-status" id="verifyStatus">
+        <div class="vs-row ok"><span class="vs-dot" aria-hidden="true"></span><b>로컬·모의 환경 검증 완료</b> — Node 단위·통합 테스트(목 fetch/KV/AI) + Playwright E2E(dev-server 목 AI) 통과</div>
+        <div class="vs-row pending"><span class="vs-dot" aria-hidden="true"></span><b>실제 Cloudflare 런타임 미검증</b> — HTMLRewriter 추출 · Workers AI/OpenRouter 실호출 · DoH · KV는 배포 후 첫 E2E로 실측 예정. 커스텀 도메인 <code>reader.aicelllab.com</code> 연결은 2027-01-05 AdSense 재확인 이후로 보류(기본 테스트 배포는 <code>workers.dev</code>/<code>pages.dev</code>).</div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="cartridges.js"></script>
+  <script src="lens-core.js"></script>
+  <script src="samples.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
