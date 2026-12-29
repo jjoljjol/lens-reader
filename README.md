@@ -1,13 +1,13 @@
-# AIorSI · URL Lens Reader (v0.1 MVP)
+# AIorSI · URL Lens Reader (v0.3)
 
 > URL 하나를 붙여 넣으면 **원문을 재배포하지 않고**, 원문의 수치·단위·조건·불확실성을 `fact.json`으로 **잠근** 뒤,
-> 고른 말투(연구원 / 3줄 / 쉬운 해설 / 내 말투)로 다시 쓴 글과 **Fact-Lock 배지**를 돌려주는 무가입 웹 리더.
+> 고른 말투(연구원 / 3줄 / 쉬운 해설 / 내 말투)로 다시 쓴 글과 **Fact-Lock 배지**를 돌려주는 무가입 PWA 리더.
 
 - 설계 메모: 프로토타입 작업 폴더의 `url-reader-mvp-plan.md` (저장소 밖 — 미포함)
 - 공용 데이터 계약: `fact.json` · `cartridges.json` · `renderings.json` — 테스트용 스냅샷을 `tests/fixtures/`에 포함 (프로토타입과 동일)
 - 아키텍처: **정적 프론트엔드(`public/`, Cloudflare Static Assets) + Cloudflare Worker(API)** — 같은 Worker 한 번의 배포로 서빙
 - 브랜드: `AIorSI` (실명 노출 0) · 광고/추적 스크립트 0 · 외부 폰트/CDN 0
-- 상태: **로컬·모의 환경 검증 완료 / 실제 Cloudflare 런타임은 배포 후 검증 필요**. GitHub 공개 레포 `jjoljjol/lens-reader`에 푸시 완료(2026-12-29) · **보안 리뷰 반영 PR 준비 완료(1.2절)** · Cloudflare 배포는 보안 리뷰·승인 후 진행
+- 상태: **로컬·모의 환경 검증 완료 / 실제 Cloudflare 런타임은 배포 후 검증 필요**. GitHub 공개 레포 `jjoljjol/lens-reader` · 2026-12-30 PR #1(보안 리뷰 반영) `main`에 squash 머지(`9ba1ac3`) · **v0.3 PWA·UX 고도화 PR 준비 완료(1.3절)** · Cloudflare 실제 배포는 승인 후 진행
 - 배포 기준: **1차 테스트 배포는 `workers.dev` / `pages.dev`** · 커스텀 도메인 `reader.aicelllab.com` 연결은 **2027-01-05 AdSense 재확인 이후로 보류**
 
 ---
@@ -31,7 +31,7 @@ node scripts/dev-server.mjs --port=8795
 ### 검증 스크립트
 
 ```bash
-npm test                       # Node 단위·통합 테스트 84개 (기존 66 + 보안 리뷰 회귀 18; Mock fetch/KV/AI) — 로컬·모의 환경
+npm test                       # Node 단위·통합 테스트 104개 (기존 84 + v0.3 PWA·UX 회귀 20; Mock fetch/KV/AI) — 로컬·모의 환경
 python3 scripts/screenshot.py  # Playwright Chromium E2E + 스크린샷 (desktop 1440×960 · mobile 390×844) — dev-server 목 AI
 ```
 
@@ -80,6 +80,21 @@ python3 scripts/screenshot.py  # Playwright Chromium E2E + 스크린샷 (desktop
 
 ---
 
+## 1.3 v0.3 PWA · 읽기 경험 고도화 (2026-12-30)
+
+PR #1(보안 리뷰 반영)을 `main`에 squash 머지한 뒤 새 브랜치 `feat/pwa-ux-powerups` 위에 올린 고도화다. **새 외부 의존성은 없다**(`npm install` 불필요).
+
+| 기능 | 내용 |
+|---|---|
+| **PWA 완비 + Android 공유 시트** | `public/manifest.webmanifest`(이름 `Lens Reader` · `display: standalone` · 192/512/maskable 아이콘 · `share_target` GET `?url=&text=&title=`) + `public/sw.js`(정적 앱 셸만 캐시, `/api/*`는 네트워크 전용·캐시 안 함, 버전업 시 옛 `lens-reader-*` 캐시 삭제) + `public/share-core.js`(`text` 안에 섞인 URL도 추출). **Android 공유 시트 사용법**: Chrome에서 글을 열고 공유 → Lens Reader 선택 → URL이면 입력칸에 채워지고 온라인이면 바로 추출, 텍스트면 붙여넣기 칸에 채워져 120자 이상일 때 바로 분석한다. 설치 버튼은 `beforeinstallprompt`가 있을 때만 상단에 보인다. 서비스 워커는 https(`workers.dev`/`pages.dev`) 또는 localhost에서만 등록한다. |
+| **원문 ↔ 렌즈 나란히 비교** | `⇆ 원문 ↔ 렌즈 나란히 비교`(단축키 `D`). 데스크톱은 **원문 근거**(원문에서 그대로 복사한 짧은 인용 + 잠긴 수치)와 렌즈 본문을 나란히, 모바일은 `렌즈 / 원문 근거` 탭 전환. 렌즈 본문의 파란 팩트 토큰을 누르면 해당 근거 카드로, 근거 카드의 “렌즈에서 이 토큰 보기 →”를 누르면 본문의 그 토큰으로 스크롤·강조한다. **원문 전체는 여전히 브라우저로 오지 않는다** — `fact.json`의 인용만 보여 준다. |
+| **내 말투 카트리지 편집기 (로컬 전용)** | 이름·이모지·대상 독자·어조·한 줄 요약 길이(20~120자)·비유 허용·금지어를 편집해 최대 5개까지 `localStorage(urlLens.customCarts)`에만 저장한다. BYO 키 정책(`urlLens.byo`)과 분리된 키다. 렌더할 때는 선택한 규칙만 fact와 함께 **요청 1회성**으로 Worker에 전달하며(`POST /api/render { lens:'custom', cartridge }`), 서버는 같은 `public/custom-cart.js`로 길이·허용 필드를 재검증하고 저장·로그하지 않는다. 샘플/붙여넣기 모드에서는 사전 원고가 없어 규칙 기반 로컬 미리보기로 보여 주고, “AI 재작성”이 아니라 “로컬 규칙 렌더”로 표시한다. |
+| **읽기 경험 파워업** | 단축키 `1`~`4` 렌즈 · `5` 내 말투 · `D` 비교 · `T` 테마 · `Esc` 패널 닫기(입력칸에 타자가 있을 때는 무시). `📤 공유용 복사`로 AI 재작성 여부·Fact-Lock 수치·검증 범위·원문 URL을 포함한 정직한 Markdown을 원클릭 복사. **최근 본 글**(메타데이터만: 제목·URL·렌즈·시각, 최대 12개, 전체 삭제 가능) — 원문 본문·렌즈 원고·fact는 저장하지 않는다. 다크/라이트 테마(기본은 `prefers-color-scheme` 따름, 선택은 이 브라우저에만, `prefers-reduced-motion` 존중). 상단 **무료 변환 한도** 슬롯: 무료 경로 응답 헤더 `X-Daily-Free-Remaining`(실수치) → 없으면 `/api/health`의 추정치 → 오프라인/샘플 모드에서는 안내 배지. |
+| **로컬 저장 정책** | `localStorage`에 남는 것은 ① BYO 키(기본은 페이지 메모리, “이 기기에 기억하기” 체크 시만) ② 내 말투 카트리지(`urlLens.customCarts`) ③ 최근 본 글 메타데이터(`urlLens.history` — 제목·URL·렌즈·시각만) ④ 테마 선택(`urlLens.theme`)뿐이다. **원문 본문·렌즈 원고·fact.json은 어디에도 저장하지 않는다**. 서비스 워커도 셸 목록(같은 출처 정적 자산) 밖을 캐시하지 않고 `cache.put`은 install의 `addAll`이 유일하다. 최근 본 글의 “전체 삭제”로 언제든 즉시 지울 수 있다. |
+| **공개 레포 위생** | 커스텀 카트리지 이름·이모지 등 동적 값은 모두 `esc()`로 이스케이프한 뒤에만 `innerHTML`에 넣는다. 프롬프트의 `<cartridge>`/`<fact_json>` 데이터 블록은 `</`를 `‹/`로 중화해 사용자 입력으로 블록을 닫지 못한다. 내부 운영 정보 없음. |
+
+---
+
 ## 2. 폴더 구조
 
 ```
@@ -87,17 +102,24 @@ lens-reader/
 ├── public/                    # 정적 프론트엔드 (Cloudflare Static Assets)
 │   ├── index.html             # 1페이지 리더 (URL 입력 · 붙여넣기 · BYO 키 · 결과)
 │   ├── styles.css             # 라이트 모던 반응형 (390px ~ 1440px)
-│   ├── app.js                 # 상태 머신 · markdown-lite 렌더 · API 클라이언트
+│   ├── app.js                 # 상태 머신 · markdown-lite 렌더 · API 클라이언트 · 단축키 · 비교 모드 · PWA
 │   ├── byo-store.js           # BYO 키 보관 정책(기본 페이지 메모리 · 명시적 체크 시에만 localStorage)
 │   ├── lens-core.js           # 공용 코어: Fact-Lock 검사기 · fact 스키마 검증 · 붙여넣기 빌더/로컬 렌더
 │   ├── cartridges.js          # 교체형 스타일 카트리지 4종 (researcher/worker/friendly/mine)
+│   ├── custom-cart.js         # 내 말투 카트리지 빌더(localStorage 전용) — Worker가 같은 함수로 재검증
+│   ├── history-store.js       # 최근 본 글 메타데이터 저장(제목·URL·렌즈·시각만 · 원문 본문 미저장)
+│   ├── share-core.js          # Android 공유 시트 파라미터 해석 + 공유용 Markdown 생성
+│   ├── manifest.webmanifest   # PWA 매니페스트 (standalone · 아이콘 · share_target GET)
+│   ├── sw.js                  # 서비스 워커 — 정적 앱 셸만 캐시 (/api/* 네트워크 전용 · 원문 미저장)
+│   ├── icons/                 # 앱 아이콘 (SVG · 192 · 512 · maskable 512 · apple-touch 180)
 │   └── samples.js             # 내장 샘플 (Issue #40 fact.json + 렌즈 원고 4편, 붙여넣기 예시)
 ├── worker/src/
 │   ├── index.js               # 라우터: /api/health · /api/extract · /api/fact · /api/render + 정적 서빙 헤더
 │   ├── security.js            # SSRF 가드 · DoH 해석 · 리다이렉트 · 한도 · robots/noai · HTMLRewriter/정규식 추출
 │   └── ai.js                  # Workers AI + OpenRouter BYO · 프롬프트 · 서버 검증 · Fact-Lock 게이트(1회 재시도)
-├── tests/                     # node --test 단위·통합 테스트 5종 (84 tests)
+├── tests/                     # node --test 단위·통합 테스트 6종
 │   ├── security-review.test.mjs  # 보안 리뷰 반영 회귀 18개
+│   ├── pwa-ux.test.mjs        # v0.3 PWA(sw.js vm 실행)·공유 시트·내 말투·최근 본 글·비교·테마·무료 한도 헤더 회귀
 │   └── fixtures/              # 프로토타입 데이터 계약 스냅샷 (fact.json · cartridges.json · renderings.json)
 ├── .github/
 │   ├── ci-workflow.yml        # CI 워크플로 템플릿(npm test · gitleaks · semgrep · osv-scanner) — .github/workflows/ci.yml 로 이동 대기
@@ -105,6 +127,7 @@ lens-reader/
 ├── .gitleaks.toml             # 기본 gitleaks 규칙 + 테스트용 가짜 키 1건만 허용
 ├── scripts/
 │   ├── build-samples.mjs      # 프로토타입 JSON → public/cartridges.js · samples.js 생성
+│   ├── make-icons.py          # public/icons/*.png 재생성 (Pillow)
 │   ├── dev-server.mjs         # 의존성 0 로컬 서버 (정적 + Worker API, 목 AI)
 │   └── screenshot.py          # Playwright E2E + 스크린샷 캡처
 ├── wrangler.toml              # 배포 설정 (AI 바인딩 · KV · vars · static assets)
@@ -139,9 +162,9 @@ lens-reader/
 | `GET /api/health` | — | `{ ok, version, ai:{workersAi, model, byoProvider}, limits }` |
 | `POST /api/extract` | `{ url }` | `{ source:{url,host,title,site,byline,published,lang,charCount,readingMinutes,excerpt} }` — **본문 텍스트 없음** |
 | `POST /api/fact` | `{ url }` + 선택 헤더 `X-OpenRouter-Key`, body `model` | `{ source, fact, meta:{cached, mode:'workers-ai'|'openrouter'|'cache', model, droppedCount} }` |
-| `POST /api/render` | `{ fact, lens }` + 선택 헤더 `X-OpenRouter-Key` | `{ rendering, analysis, lens, meta:{cached, mode, model, retried, gate:'ok'|'warn'|'bad', note, calls} }` |
+| `POST /api/render` | `{ fact, lens, cartridge? }` + 선택 헤더 `X-OpenRouter-Key` — `cartridge`는 `lens:'custom'`일 때만(서버가 길이·허용 필드 재검증) | `{ rendering, analysis, lens, meta:{cached, mode, model, retried, gate:'ok'|'warn'|'bad', note, calls} }` · 무료 경로 응답 헤더 `X-Daily-Free-Remaining` · `X-Daily-Free-Limit`(남은 무료 변환 추정치, 캐시·BYO 응답에는 없음) |
 
-- 오류 JSON: `{ error: "<code>", message: "<한국어 안내>" }` — `invalid_url`, `ssrf_blocked`, `blocked_protocol`, `blocked_port`, `blocked_url`, `forbidden_origin`, `rate_limited`, `rate_limit_unavailable`, `robots_disallowed`, `robots_unavailable`, `noai_meta`, `unreadable_content`, `upstream_blocked`, `upstream_http`, `timeout`, `too_large`, `too_many_redirects`, `not_html`, `blocked_domain`, `budget_exhausted`, `budget_unavailable`, `ai_unavailable`, `ai_error`, `invalid_key`, `no_facts`, `invalid_lens`, `invalid_fact`, `invalid_json`, `body_too_large` …
+- 오류 JSON: `{ error: "<code>", message: "<한국어 안내>" }` — `invalid_url`, `ssrf_blocked`, `blocked_protocol`, `blocked_port`, `blocked_url`, `forbidden_origin`, `rate_limited`, `rate_limit_unavailable`, `robots_disallowed`, `robots_unavailable`, `noai_meta`, `unreadable_content`, `upstream_blocked`, `upstream_http`, `timeout`, `too_large`, `too_many_redirects`, `not_html`, `blocked_domain`, `budget_exhausted`, `budget_unavailable`, `ai_unavailable`, `ai_error`, `invalid_key`, `no_facts`, `invalid_lens`, `invalid_cartridge`, `invalid_fact`, `invalid_json`, `body_too_large` …
 - **Origin 정책(2026-12-29 보안 리뷰 반영)**: POST `/api/extract` · `/api/fact` · `/api/render`는 **Origin 헤더가 있는 브라우저 요청만** 받는다(같은 오리진, `ALLOWED_ORIGINS`, 또는 `ALLOW_LOCAL_ORIGINS="true"`일 때의 localhost). Origin 없는 요청(curl 등)은 403 `forbidden_origin` — `/api/extract`가 외부 fetch 프록시로 열리지 않는다. `GET /api/health`만 Origin 없는 상태 확인을 허용한다.
 - 모든 API 응답: `Cache-Control: no-store` · `X-Robots-Tag: noindex, nofollow` · `X-Content-Type-Options: nosniff` · `Referrer-Policy: no-referrer`.
 - 정적 응답: CSP(`default-src 'self'; script-src 'self'; ... connect-src 'self'; frame-ancestors 'none'`) + `X-Frame-Options: DENY` + `X-Robots-Tag: noindex`. `index.html`의 meta CSP도 동일하게 `connect-src 'self'`만 허용한다(브라우저는 OpenRouter를 직접 호출하지 않고 Worker가 1회성 중계).
@@ -170,6 +193,7 @@ lens-reader/
 | 출력 XSS | 자체 markdown-lite 렌더러가 모든 텍스트 escape 후에만 마크업 부여(원시 HTML 금지) · CSP(`connect-src 'self'`) · `externally` 로드 0 | `escapeHtml`, CSP 헤더·meta에 `openrouter.ai` 부재 |
 | 프록시 오용 | **POST `/api/*` Origin 필수**(같은 오리진/`ALLOWED_ORIGINS`, 로컬은 `ALLOW_LOCAL_ORIGINS="true"`일 때만; 운영 기본값 `"false"`), preflight, `application/json`만, 본문 크기 상한, IP별 분당 6회(같은 isolate 동시 요청 직렬화, **fail-closed** 503), 전역 일일 Neurons 예산(**fail-closed** 503) | Origin 없는 POST 403, `ALLOW_LOCAL_ORIGINS` 미설정 시 localhost 거부, 동시 요청 한도 직렬화, KV 실패 시 503 |
 | 키·로그 | BYO 키는 **기본 페이지 세션 메모리에만**(창을 닫으면 삭제). **"이 기기에 기억하기"를 체크하고 저장한 경우에만** `localStorage(urlLens.byo)`에 보관, 구버전 `localStorage` 키는 메모리로 옮기고 삭제. 요청 1회성 헤더 전달, 서버 저장·로그·에코 없음 | BYO 응답·KV에 키 부재 검증, 메모리 기본/체크 시 저장/마이그레이션 단위 테스트 |
+| PWA · 서비스 워커 · 로컬 저장 | `sw.js`는 셸 목록(같은 출처 정적 자산)만 install 시 캐시하고 `/api/*`·POST·교차 출처·목록 밖 경로는 가로채지 않는다(fetch 단계 `cache.put` 0). `localStorage`에는 BYO 키(명시 시)·내 말투 카트리지·최근 본 글 메타데이터(제목·URL·렌즈·시각)·테마 선택만 저장하고 **원문 본문·렌즈 원고·fact는 저장하지 않는다**. 커스텀 카트리지는 Worker가 같은 함수로 재검증하고 요청 1회성으로만 쓰며, `<cartridge>`/`<fact_json>` 블록은 `</`→`‹/`로 중화한다 | `sw.js`를 vm으로 실행해 동작 검증(SHELL 파일 실재·API 미개입·오프라인 셸 폴백·구버전 캐시 삭제·`cache.put` 부재) · history-store 미저장 필드 검증 · custom-cart 저장·검증 · `</cartridge>` 주입 테스트 |
 
 ### 4-A. DNS rebinding TOCTOU 한계 (솔직한 범위)
 
@@ -297,26 +321,30 @@ Pages 정적 사이트는 `/api/*`를 서버로 보내지 못하므로, `pages.d
 - **카운터 원자성**: 레이트리밋·예산은 같은 isolate 안에서만 직렬화되고, 교차 isolate/콜로에서는 KV `get→put`·Cache API 콜로 캐시가 비원자적이다. 정확한 전역 원자 카운터는 Durable Object 전환 경로로 남긴다(4-B·7절).
 - **Cache API 실런타임 미검증**: `workers.dev`에서 Cache API 동작은 배포 후 6-C 체크리스트로 실측한다.
 - **`shared/` 분리 보류**: `public/lens-core.js`의 UMD 전역 + 상대경로 import 구조는 브라우저·Worker·Node가 그대로 쓸 수 있어 유지한다. named export + `shared/` 이동은 정적 자산 경로·CSP·테스트 로더를 함께 바꾸는 리팩터링이라 v1.1에서 별도로 다룬다.
+- **PWA 설치·서비스 워커**는 https(`workers.dev`/`pages.dev`) 또는 localhost에서만 동작한다. `share_target` 공유 시트는 Chromium 계열(Android Chrome) 기준이며 iOS Safari는 웹앱을 공유 대상으로 등록하지 않는다 — iOS에서는 URL 입력·붙여넣기로 같은 흐름을 쓴다.
+- **최근 본 글**은 메타데이터만 저장하므로 오프라인에서 다시 열 수 있는 것은 내장 샘플뿐이다(URL 글은 서버 연결이 필요).
+- **내 말투 미리보기**: 샘플/붙여넣기 모드에서는 사전 원고가 없어 AI가 아닌 규칙 기반 로컬 렌더로 보여 주며 UI에 “로컬 규칙 렌더”로 표시한다. 실제 AI 렌더는 서버 연결 시에만.
+- **무료 변환 남은 횟수**는 서버 일일 Neurons 예산 추정치(`NEURONS_PER_CALL=45` 가정)다. 교차 isolate 동시 요청에서는 약간 어긋날 수 있고, 캐시 응답·BYO 경로는 차감하지 않는다.
 - 옵트아웃/삭제 요청 창구: `BLOCKED_DOMAINS` 환경변수 또는 KV `blocked:<hostname>` 추가 즉시 차단(셀프서비스 페이지는 v1.1).
 
 ---
 
-## 9. 테스트 요약 (2026-12-29 로컬·모의 환경 실행)
+## 9. 테스트 요약 (2026-12-30 로컬·모의 환경 실행)
 
 ```
-npm test                        → # tests 84 · # pass 84 · # fail 0        [로컬·모의: Mock fetch/KV/Cache API/AI]
-  (기존 66개 + 보안 리뷰 회귀 18개: tests/security-review.test.mjs)
+npm test                        → # tests 104 · # pass 104 · # fail 0        [로컬·모의: Mock fetch/KV/Cache API/AI]
+  (기존 84개 + v0.3 PWA·UX 회귀 20개: tests/pwa-ux.test.mjs)
+  v0.3 회귀: manifest·아이콘 · sw.js vm 실행(install SHELL·API 미개입·오프라인 셸·구캐시 삭제·cache.put 없음) ·
+            공유 시트 해석·공유 Markdown · custom-cart 저장·검증 · history-store 메타데이터만 저장 ·
+            /api/render custom 카트리지(재검증·주입 중화·캐시 키) · 무료 한도 헤더·health 추정치 · UI 정적 마커 · 다크 테마 CSS · README 위생
 CI (.github/ci-workflow.yml)   → npm test · gitleaks · semgrep(로컬 규칙) · osv-scanner — .github/workflows/ci.yml 로 복사 후 PR에서 실행(로컬에서는 YAML 구문 검증만)
-python3 scripts/screenshot.py   → 직전 실행 PASS (console_errors=0, page_errors=0) [로컬·모의: dev-server 목 AI]
-  ※ 이번 보안 리뷰 반영 변경 후에는 작업 환경에 Chromium 시스템 라이브러리(libnspr4 등)가 없어 재실행하지 못했다. UI 변경(BYO 체크박스·byo-store.js) 후 배포 전 재실행 필요.
-  desktop 1440×960 · mobile 390×844 (가로 넘침 0)
-  팩트 6/6 · 숫자·단위 11/11 · 조건 6/6 · 불확실성 4/4
-  검증 범위(#lockScope) · 압축 기준(#articleCompress) · AI 재작성 고지(#aiRewriteNote/#origLink) · 검증 환경 배지(#envFlag) 확인
-  렌즈 전환(worker) · 클레임 점프 · friendly 비유 1개 표시(.analogy/.analogy-tag) · .md 내려받기
-  붙여넣기 3 claims → 팩트 3/3 · 로컬 규칙 렌더 · 렌즈 전환
-  오프라인 모드(API 없음) · AI 모드 UI 흐름(route 주입 · budget_exhausted → BYO 패널 포커스)
-  콘솔 에러 0 · page error 0 (의도한 429 응답의 리소스 로그만 제외)
-스크린샷 v2: screenshots/url_reader_desktop_v2.png · url_reader_mobile_v2.png
-             (+ url_reader_landing_desktop_v2.png · url_reader_landing_mobile_v2.png · url_reader_paste_mobile_v2.png)
+python3 scripts/screenshot.py   → 로컬·모의 E2E PASS (console_errors=0, page_errors=0) [로컬·모의: dev-server 목 AI]
+  v0.3 E2E(Playwright Chromium 1440×960 · 390×844) 확인 항목:
+   · manifest 200(Lens Reader·standalone·share_target GET) · 서비스 워커 등록·active(scope /)
+   · 샘플 로드 → 단축키 2(직장인) → D 비교 모드(근거 10 claims) → 본문 팩트 토큰 클릭 → 근거 카드 펄스 → 근거→본문 토큰 점프
+   · 공유용 복사(AI 재작성·검증 범위·Fact-Lock·원문 URL 포함) · 내 말투 생성→적용(로컬 규칙 렌더 배지·localStorage 저장·편집/삭제)
+   · 테마 다크 전환·저장 · Esc로 비교 닫기 · 최근 본 글 메타데이터 필드만 저장·전체 삭제
+   · 공유 시트 ?text=(120자+) 자동 붙여넣기 분석 · ?url= 입력칸 자동 채움 · 모바일 비교 탭(렌즈↔원문 근거)·가로 넘침 0
+  ※ 샌드박스 외부 egress 차단으로 ?url=https://example.com 자동 읽기는 /api/fact 502(예상된 실패) — 외부 사이트 실호출은 배포 후 검증
 실제 Cloudflare 런타임: 미검증 (배포 후 6-C 체크리스트로 실측)
 ```

@@ -8,6 +8,7 @@
  */
 import '../../public/lens-core.js';
 import '../../public/cartridges.js';
+import '../../public/custom-cart.js';
 import {
   GuardError, LIMITS, validateUrl, fetchAndExtract,
 } from './security.js';
@@ -16,8 +17,9 @@ import {
 } from './ai.js';
 
 const LensCore = globalThis.LensCore;
+const CustomCart = globalThis.CustomCart;
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.3.0';
 
 // 브라우저는 OpenRouter를 직접 호출하지 않는다(Worker가 1회성 중계) → connect-src는 'self'만
 const STATIC_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -269,7 +271,7 @@ async function enforceRateLimit(request, env) {
  * 같은 isolate 안에서는 withCounterLock으로 직렬화(교차 isolate 원자성은 README 7·8절 한계 참고).
  */
 function makeBudgetEnsurer(env, isByo) {
-  return async function ensureBudget() {
+  const ensureBudget = async function ensureBudget() {
     if (isByo) return; // BYO 키는 사용자 한도를 쓰므로 예산 무관
     if (!env.CACHE || typeof env.CACHE.get !== 'function' || typeof env.CACHE.put !== 'function') {
       console.error('[budget] KV binding unavailable');
@@ -296,7 +298,23 @@ function makeBudgetEnsurer(env, isByo) {
         console.error('[budget] counter write failed');
         throw new GuardError('budget_unavailable', '무료 AI 한도를 확인할 수 없어 지금은 쓸 수 없습니다. 내 OpenRouter 키로 계속하거나 잠시 후 다시 시도하세요.', 503);
       }
+      // 남은 무료 변환 횟수 추정치(UI 슬롯용) — 실제 차감은 다음 요청에서 반영된다
+      ensureBudget.remaining = Math.max(0, Math.floor((cap - next.neurons) / per));
+      ensureBudget.limit = Math.floor(cap / per);
     });
+  };
+  ensureBudget.remaining = null;
+  ensureBudget.limit = null;
+  ensureBudget.byo = !!isByo;
+  return ensureBudget;
+}
+
+/* 무료 경로 응답에만 남은 무료 변환 횟수 헤더를 붙인다(BYO·캐시·실패 응답에는 없음) */
+function quotaHeaders(ensureBudget) {
+  if (!ensureBudget || ensureBudget.byo || ensureBudget.remaining == null) return {};
+  return {
+    'x-daily-free-remaining': String(ensureBudget.remaining),
+    'x-daily-free-limit': String(ensureBudget.limit == null ? '' : ensureBudget.limit),
   };
 }
 
@@ -332,6 +350,8 @@ function handleHealth(env) {
       maxTextChars: LIMITS.MAX_TEXT_CHARS,
       rateLimitPerMin: Number(env.RATE_LIMIT_PER_MIN || 6),
       dailyNeuronBudget: Number(env.DAILY_NEURON_BUDGET || 8000),
+      neuronsPerCall: Number(env.NEURONS_PER_CALL || 45),
+      dailyFreeCallsApprox: Math.floor(Number(env.DAILY_NEURON_BUDGET || 8000) / Math.max(1, Number(env.NEURONS_PER_CALL || 45))),
     },
     time: new Date().toISOString(),
   };
@@ -362,20 +382,29 @@ async function handleFact(body, request, env, origin, byok) {
     source: collected.source,
     fact: out.fact,
     meta: { cached: false, mode: out.mode, model: out.model, droppedCount: (out.dropped || []).length, version: VERSION },
-  }, 200, origin, env);
+  }, 200, origin, env, quotaHeaders(ensureBudget));
 }
 
 async function handleRender(body, request, env, origin, byok) {
   const lens = String((body && body.lens) || '').trim();
-  const cartridge = getCartridge(lens);
-  if (!cartridge) throw new GuardError('invalid_lens', '알 수 없는 렌즈입니다. (researcher / worker / friendly / mine)', 400);
+  let cartridge = null;
+  if (lens === 'custom') {
+    // 사용자 커스텀 "내 말투" 카트리지 — 허용 필드·길이만 남겨 재검증하고 저장하지 않는다(요청 1회성)
+    cartridge = CustomCart ? CustomCart.toCartridge(body && body.cartridge) : null;
+    if (!cartridge) throw new GuardError('invalid_cartridge', '내 말투 카트리지 형식이 올바르지 않습니다. (이름 필수)', 400);
+  } else {
+    cartridge = getCartridge(lens);
+    if (!cartridge) throw new GuardError('invalid_lens', '알 수 없는 렌즈입니다. (researcher / worker / friendly / mine / custom)', 400);
+  }
   const fact = body && body.fact;
   const schema = LensCore.validateFactSchema(fact);
   if (!schema.ok) throw new GuardError('invalid_fact', 'fact.json 형식이 올바르지 않습니다: ' + schema.errors.slice(0, 3).join(' / '), 400);
   const factJson = JSON.stringify(fact);
   if (factJson.length > 40000) throw new GuardError('invalid_fact', 'fact.json이 너무 큽니다.', 400);
 
-  const cacheKey = 'render:' + (await sha256Hex(lens + '|' + factJson));
+  // 캐시 키에 커스텀 카트리지 스펙까지 포함(이름·규칙이 다르면 다른 키)
+  const cartKey = lens === 'custom' ? JSON.stringify(cartridge) : lens;
+  const cacheKey = 'render:' + (await sha256Hex(cartKey + '|' + factJson));
   const cached = await getCachedJson(env, cacheKey);
   if (cached && typeof cached.rendering === 'string') {
     return jsonResponse({ rendering: cached.rendering, analysis: cached.analysis, lens, meta: { cached: true, mode: 'cache', version: VERSION } }, 200, origin, env);
@@ -390,7 +419,7 @@ async function handleRender(body, request, env, origin, byok) {
     analysis: out.analysis,
     lens,
     meta: { cached: false, mode: out.mode, model: out.model, retried: out.retried, gate: out.gate, note: out.note, calls: out.calls, version: VERSION },
-  }, 200, origin, env);
+  }, 200, origin, env, quotaHeaders(ensureBudget));
 }
 
 /* ── API 라우터 ─────────────────────────────────────────── */
