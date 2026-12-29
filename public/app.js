@@ -11,8 +11,13 @@
   var CARTS = (window.CARTRIDGES && window.CARTRIDGES.cartridges) || [];
   var SAMPLES = window.URL_LENS_SAMPLES || {};
 
-  var LS_KEY = 'urlLens.byoKey';
-  var LS_MODEL = 'urlLens.byoModel';
+  // BYO 키 보관 정책은 byo-store.js가 담당: 기본은 페이지 메모리(창을 닫으면 삭제),
+  // "이 기기에 기억하기" 체크박스를 켜고 저장한 경우에만 localStorage에 보관한다.
+  var BYO = (window.ByoStore)
+    ? window.ByoStore.createStore({
+        storage: (function () { try { return window.localStorage; } catch (e) { return null; } })()
+      })
+    : null;
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -824,31 +829,49 @@
     target.classList.add('pulse');
   }
 
-  /* ── BYO 키 (localStorage만 사용) ───────────────────────── */
+  /* ── BYO 키 (기본 페이지 메모리 · 명시적 체크 시에만 localStorage) ── */
   function loadByo() {
-    var k = '', m = '';
-    try {
-      k = localStorage.getItem(LS_KEY) || '';
-      m = localStorage.getItem(LS_MODEL) || '';
-    } catch (e) { /* storage 차단 환경 */ }
-    $('#byoKey').value = k;
-    $('#byoModel').value = m || 'openai/gpt-4o-mini';
+    var loaded = BYO ? BYO.load() : { key: '', model: '', remembered: false, migrated: false };
+    $('#byoKey').value = loaded.key || '';
+    $('#byoModel').value = loaded.model || 'openai/gpt-4o-mini';
+    var rem = $('#byoRemember');
+    if (rem) rem.checked = !!loaded.remembered;
+    var note = $('#byoMigrated');
+    if (note) note.classList.toggle('hidden', !loaded.migrated);
   }
 
   function saveByo() {
-    try {
-      var k = ($('#byoKey').value || '').trim();
-      var m = ($('#byoModel').value || '').trim();
-      if (k) localStorage.setItem(LS_KEY, k); else localStorage.removeItem(LS_KEY);
-      if (m) localStorage.setItem(LS_MODEL, m); else localStorage.removeItem(LS_MODEL);
-      toast(k ? 'OpenRouter 키를 이 브라우저에만 저장했습니다' : '키를 비웠습니다 — 무료 경로를 사용합니다');
-    } catch (e) { toast('브라우저 저장소를 쓸 수 없습니다'); }
+    var k = ($('#byoKey').value || '').trim();
+    var m = ($('#byoModel').value || '').trim();
+    var remEl = $('#byoRemember');
+    var remember = !!(remEl && remEl.checked);
+    if (!BYO) {
+      toast(k ? '키를 이 페이지 메모리에만 보관합니다 (탭을 닫으면 사라짐)' : '키를 비웠습니다 — 무료 경로를 사용합니다');
+      return;
+    }
+    var r = BYO.save({ key: k, model: m, remember: remember });
+    var note = $('#byoMigrated');
+    if (note) note.classList.add('hidden');
+    if (r.persistFailed) {
+      if (remEl) remEl.checked = false;
+      toast('브라우저 저장소를 쓸 수 없어 이 페이지 메모리에만 보관합니다');
+    } else if (r.remembered) {
+      toast('OpenRouter 키를 이 기기 브라우저(localStorage)에 저장했습니다');
+    } else if (k) {
+      toast('키를 이 페이지 메모리에만 보관합니다 (탭을 닫으면 사라짐)');
+    } else {
+      toast('키를 비웠습니다 — 무료 경로를 사용합니다');
+    }
   }
 
   function clearByo() {
-    try { localStorage.removeItem(LS_KEY); } catch (e) { /* ignore */ }
+    if (BYO) BYO.clear();
     $('#byoKey').value = '';
-    toast('저장된 OpenRouter 키를 지웠습니다');
+    var remEl = $('#byoRemember');
+    if (remEl) remEl.checked = false;
+    var note = $('#byoMigrated');
+    if (note) note.classList.add('hidden');
+    toast('입력·저장된 OpenRouter 키를 모두 지웠습니다');
   }
 
   /* ── 모드 전환 ──────────────────────────────────────────── */
@@ -931,6 +954,8 @@
     });
     $('#byoSave').addEventListener('click', saveByo);
     $('#byoClear').addEventListener('click', clearByo);
+    var remEl = $('#byoRemember');
+    if (remEl) remEl.addEventListener('change', saveByo); // 체크 해제 즉시 localStorage에서 삭제
   }
 
   function init() {

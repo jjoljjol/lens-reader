@@ -1,0 +1,24 @@
+# .github/semgrep.yml — 저장소 전용 경량 Semgrep 규칙 (레지스트리·메트릭 없이 로컬에서만 실행)
+# CI: semgrep scan --config .github/semgrep.yml --error --metrics=off
+rules:
+  - id: js-no-eval-or-new-function
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval()/new Function()은 동적 코드 실행으로 XSS·원격 실행 위험을 열므로 사용하지 않습니다.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+
+  - id: js-no-document-write
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: document.write()/writeln()은 HTML escape 경로를 우회합니다. DOM API와 esc()를 사용하세요.
+    pattern-either:
+      - pattern: document.write(...)
+      - pattern: document.writeln(...)
+
+  - id: js-no-hardcoded-openrouter-key
+    languages: [generic]
+    severity: ERROR
+    message: OpenRouter API 키(sk-or-v1-...)를 코드·문서에 하드코딩하지 마세요.
+    pattern-regex: 'sk-or-v1-[A-Za-z0-9]{20,}'

@@ -7,7 +7,7 @@
 - 공용 데이터 계약: `fact.json` · `cartridges.json` · `renderings.json` — 테스트용 스냅샷을 `tests/fixtures/`에 포함 (프로토타입과 동일)
 - 아키텍처: **정적 프론트엔드(`public/`, Cloudflare Static Assets) + Cloudflare Worker(API)** — 같은 Worker 한 번의 배포로 서빙
 - 브랜드: `AIorSI` (실명 노출 0) · 광고/추적 스크립트 0 · 외부 폰트/CDN 0
-- 상태: **로컬·모의 환경 검증 완료 / 실제 Cloudflare 런타임은 배포 후 검증 필요**. GitHub 공개 레포 `jjoljjol/lens-reader`에 푸시 완료(2026-12-29) · Cloudflare 배포는 보안 리뷰·승인 후 진행
+- 상태: **로컬·모의 환경 검증 완료 / 실제 Cloudflare 런타임은 배포 후 검증 필요**. GitHub 공개 레포 `jjoljjol/lens-reader`에 푸시 완료(2026-12-29) · **보안 리뷰 반영 PR 준비 완료(1.2절)** · Cloudflare 배포는 보안 리뷰·승인 후 진행
 - 배포 기준: **1차 테스트 배포는 `workers.dev` / `pages.dev`** · 커스텀 도메인 `reader.aicelllab.com` 연결은 **2027-01-05 AdSense 재확인 이후로 보류**
 
 ---
@@ -31,7 +31,7 @@ node scripts/dev-server.mjs --port=8795
 ### 검증 스크립트
 
 ```bash
-npm test                       # Node 단위·통합 테스트 66개 (Mock fetch/KV/AI) — 로컬·모의 환경
+npm test                       # Node 단위·통합 테스트 84개 (기존 66 + 보안 리뷰 회귀 18; Mock fetch/KV/AI) — 로컬·모의 환경
 python3 scripts/screenshot.py  # Playwright Chromium E2E + 스크린샷 (desktop 1440×960 · mobile 390×844) — dev-server 목 AI
 ```
 
@@ -58,7 +58,25 @@ python3 scripts/screenshot.py  # Playwright Chromium E2E + 스크린샷 (desktop
 | **검증 상태** | 로컬/모의 검증과 배포(Cloudflare) 런타임 검증 상태 분리 | UI: 결과 플래그 `#envFlag`, 푸터 `#verifyStatus`, 결과 노트 문구. README: 상단 상태·1절 검증 환경 구분·6절 배포 후 검증 체크리스트·9절 테스트 요약 분리 |
 | **배포** | `reader.aicelllab.com`은 2027-01-05 AdSense 재확인 전까지 연결 보류, Workers AI/BYO 설계 타당 | `wrangler.toml` 상단 주석(커스텀 도메인·routes 없음, workers.dev/pages.dev 기준), README 6절에 보류 명시·same-origin `/api` Pages Function 프록시 안내 추가. 실제 배포·레포 생성은 하지 않음 |
 
-**미반영/보류**: 보안 리뷰(추가 답글 없음)는 계속 대기 — NLI(의미 반전) 검출은 v1.1 과제로 남김. 홍보·데모 아이디어는 콘텐츠 제작 단계에서 다룰 제안으로만 기록.
+**미반영/보류**: 보안 리뷰는 1.2절에서 반영했다(NLI 의미 반전 검출은 v1.1 과제로 남김). 홍보·데모 아이디어는 콘텐츠 제작 단계에서 다룰 제안으로만 기록.
+
+---
+
+## 1.2 보안 리뷰 반영 (2026-12-29)
+
+보안 리뷰(높음 1 · 중간 4 · 낮음 4 · 구조 의견)를 반영해 새 브랜치 + PR로 올렸다. `main` 직접 머지·Cloudflare 배포·커스텀 도메인 연결은 하지 않았다.
+
+| 우선순위 | 리뷰 지적 | 반영 내역 |
+|---|---|---|
+| ① BYO 키 저장 · CSP | 키가 `localStorage`에 영구 저장되고 문서의 “메모리 전용” 설명이 구현과 달랐다. 정적 CSP `connect-src`에 브라우저가 직접 호출하지 않는 `https://openrouter.ai`가 있었다 | 기본을 **페이지 세션 메모리**(창을 닫거나 새로고침하면 삭제)로 바꾸고, `public/byo-store.js`로 보관 정책을 분리. **“이 기기에 기억하기” 체크박스(기본 unchecked)** 를 켜고 저장한 경우에만 `localStorage(urlLens.byo)`에 보관. 이전 버전이 `localStorage(urlLens.byoKey/urlLens.byoModel)`에 남긴 키는 메모리로 옮기고 저장소에서 즉시 삭제. UI·README 문구를 구현과 일치시킴. `public/index.html` meta CSP와 Worker 정적 응답 CSP 모두 `connect-src 'self'`만 남김 |
+| ② `readJsonBody` 스트림 상한 | `Content-Length`가 없으면 `request.arrayBuffer()`로 전량 받은 뒤 검사했다 | `Content-Length` 유무와 무관하게 `request.body.getReader()` 스트림으로 `maxBytes`까지만 읽고, 초과 순간 `reader.cancel()` 후 413 `body_too_large` 반환. 스트림이 없는 환경만 폴백 검사 |
+| ③ 레이트리밋 · 예산 원자화/쓰기 한도 | KV `get→put` 비원자적, 무료 KV 쓰기 1,000/일 소진 위험, 실패를 `catch`로 삼켜 제한이 조용히 꺼짐 | 레이트리밋 카운터·fact/render 24h 캐시를 **Cache API(`caches.default`)** 우선으로 옮겨 KV 쓰기를 일일 예산 카운터(Workers AI 호출당 1회)만 남김(Cache API가 없는 로컬·모의에서는 KV 폴백). 같은 isolate 안의 동시 요청은 `withCounterLock`으로 `get→check→put` 직렬화. 읽기/쓰기 실패 시 503 `rate_limit_unavailable` · `budget_unavailable`로 **fail-closed** + `console.error` 로그(키·IP·원문 미포함). 교차 isolate 비원자성·Cache API 콜로 단위 한계와 **Durable Object 전환 경로**를 4-B·7절에 명시 |
+| ④ DNS rebinding 한계 · `quoteExistsInSource` | DoH 확인 후 `fetch()`가 호스트명을 다시 해석하는 TOCTOU 한계가 문서화되지 않았다. 80자 초과 인용은 앞 80자만, `...` 인용은 20자 조각 하나만 맞아도 통과했다. `statement` 숫자 검사가 단위 없는 정수를 놓쳤다 | `worker/src/security.js` 주석과 4-A·8절에 **TOCTOU 한계(Workers 플랫폼 egress 차단 의존, 실런타임 미검증)** 를 솔직히 명시. `quoteExistsInSource`는 **전체 인용 일치 또는 모든 `...` 조각(각 8자 이상)이 순서대로 일치**할 때만 통과. `findStatementNumbers`는 소수·쉼표·**단위 없는 정수**까지 검사(단어·코드 속 숫자 `3D`·`COVID-19`·`RNA-seq2`는 제외) |
+| ⑤ CI · 낮음 항목 | `.github/workflows` 없음(gitleaks · semgrep · osv · npm test). `/api/extract`가 Origin 헤더 없는 요청에도 열림. `ALLOW_LOCAL_ORIGINS="true"`가 운영 기본값. IPv6 6to4/Teredo 내장 IPv4 미검사 | CI 워크플로(**npm test · gitleaks-action v2 · semgrep 로컬 규칙 `.github/semgrep.yml` · osv-scanner**)를 `.github/ci-workflow.yml` 템플릿으로 추가 + `.gitleaks.toml`. ※ GitHub App 연결에 workflows 권한이 없어 `.github/workflows/ci.yml`로 직접 푸시하지 못했다 — 이 파일을 `.github/workflows/ci.yml`로 복사해 커밋하면 CI가 활성화된다(내용 동일). **POST API는 Origin 헤더 필수**(없으면 403 `forbidden_origin`, `/api/extract` 포함). `ALLOW_LOCAL_ORIGINS` 운영 기본값 `"false"`(`wrangler.toml`·코드 기본값). `isPrivateIPv6`에 **6to4(`2002::/16`) · Teredo(`2001:0000::/32`)** 내장 IPv4(클라이언트는 XOR 0xffff) 검사 추가 |
+
+- **구조 의견(`shared/` 분리, named export)**: 이번 PR에서는 보류했다 — `public/lens-core.js`는 브라우저 `<script>` 전역 + Worker·Node import를 함께 쓰는 UMD라 이동 시 정적 자산 경로·CSP·테스트 로더를 한꺼번에 바꾸는 큰 diff가 된다. 안전하고 리뷰하기 쉬운 diff를 우선해 기존 경로를 유지했고, v1.1에서 `shared/` + named export 전환을 검토한다(8절).
+- **검증 범위**: 모든 테스트는 로컬·모의 환경(Mock fetch/KV/Cache API/AI) 근거다. **실제 Cloudflare 런타임**(Cache API 동작, Workers fetch의 사설 IP 차단, HTMLRewriter, Workers AI/OpenRouter 실호출)은 배포 후 6-C 체크리스트로 실측한다.
+- **신규 회귀 테스트**: `tests/security-review.test.mjs` 18개 — CSP · BYO 저장 정책(메모리 기본/체크 시 저장/구버전 마이그레이션/UI 문구) · 스트림 상한·cancel · Origin 필수·`ALLOW_LOCAL_ORIGINS` 기본값 · 동시 요청 직렬화 · KV 실패 fail-closed · Cache API 사용 시 KV 쓰기 0(예산 제외) · 6to4/Teredo · quote 엄격화 · statement 정수 검사 · 문서화 · CI.
 
 ---
 
@@ -70,6 +88,7 @@ lens-reader/
 │   ├── index.html             # 1페이지 리더 (URL 입력 · 붙여넣기 · BYO 키 · 결과)
 │   ├── styles.css             # 라이트 모던 반응형 (390px ~ 1440px)
 │   ├── app.js                 # 상태 머신 · markdown-lite 렌더 · API 클라이언트
+│   ├── byo-store.js           # BYO 키 보관 정책(기본 페이지 메모리 · 명시적 체크 시에만 localStorage)
 │   ├── lens-core.js           # 공용 코어: Fact-Lock 검사기 · fact 스키마 검증 · 붙여넣기 빌더/로컬 렌더
 │   ├── cartridges.js          # 교체형 스타일 카트리지 4종 (researcher/worker/friendly/mine)
 │   └── samples.js             # 내장 샘플 (Issue #40 fact.json + 렌즈 원고 4편, 붙여넣기 예시)
@@ -77,8 +96,13 @@ lens-reader/
 │   ├── index.js               # 라우터: /api/health · /api/extract · /api/fact · /api/render + 정적 서빙 헤더
 │   ├── security.js            # SSRF 가드 · DoH 해석 · 리다이렉트 · 한도 · robots/noai · HTMLRewriter/정규식 추출
 │   └── ai.js                  # Workers AI + OpenRouter BYO · 프롬프트 · 서버 검증 · Fact-Lock 게이트(1회 재시도)
-├── tests/                     # node --test 단위·통합 테스트 4종 (66 tests)
+├── tests/                     # node --test 단위·통합 테스트 5종 (84 tests)
+│   ├── security-review.test.mjs  # 보안 리뷰 반영 회귀 18개
 │   └── fixtures/              # 프로토타입 데이터 계약 스냅샷 (fact.json · cartridges.json · renderings.json)
+├── .github/
+│   ├── ci-workflow.yml        # CI 워크플로 템플릿(npm test · gitleaks · semgrep · osv-scanner) — .github/workflows/ci.yml 로 이동 대기
+│   └── semgrep.yml            # 저장소 전용 경량 Semgrep 규칙(레지스트리·메트릭 없음)
+├── .gitleaks.toml             # 기본 gitleaks 규칙 + 테스트용 가짜 키 1건만 허용
 ├── scripts/
 │   ├── build-samples.mjs      # 프로토타입 JSON → public/cartridges.js · samples.js 생성
 │   ├── dev-server.mjs         # 의존성 0 로컬 서버 (정적 + Worker API, 목 AI)
@@ -117,9 +141,10 @@ lens-reader/
 | `POST /api/fact` | `{ url }` + 선택 헤더 `X-OpenRouter-Key`, body `model` | `{ source, fact, meta:{cached, mode:'workers-ai'|'openrouter'|'cache', model, droppedCount} }` |
 | `POST /api/render` | `{ fact, lens }` + 선택 헤더 `X-OpenRouter-Key` | `{ rendering, analysis, lens, meta:{cached, mode, model, retried, gate:'ok'|'warn'|'bad', note, calls} }` |
 
-- 오류 JSON: `{ error: "<code>", message: "<한국어 안내>" }` — `invalid_url`, `ssrf_blocked`, `blocked_protocol`, `blocked_port`, `blocked_url`, `forbidden_origin`, `rate_limited`, `robots_disallowed`, `robots_unavailable`, `noai_meta`, `unreadable_content`, `upstream_blocked`, `upstream_http`, `timeout`, `too_large`, `too_many_redirects`, `not_html`, `blocked_domain`, `budget_exhausted`, `ai_unavailable`, `ai_error`, `invalid_key`, `no_facts`, `invalid_lens`, `invalid_fact`, `invalid_json`, `body_too_large` …
+- 오류 JSON: `{ error: "<code>", message: "<한국어 안내>" }` — `invalid_url`, `ssrf_blocked`, `blocked_protocol`, `blocked_port`, `blocked_url`, `forbidden_origin`, `rate_limited`, `rate_limit_unavailable`, `robots_disallowed`, `robots_unavailable`, `noai_meta`, `unreadable_content`, `upstream_blocked`, `upstream_http`, `timeout`, `too_large`, `too_many_redirects`, `not_html`, `blocked_domain`, `budget_exhausted`, `budget_unavailable`, `ai_unavailable`, `ai_error`, `invalid_key`, `no_facts`, `invalid_lens`, `invalid_fact`, `invalid_json`, `body_too_large` …
+- **Origin 정책(2026-12-29 보안 리뷰 반영)**: POST `/api/extract` · `/api/fact` · `/api/render`는 **Origin 헤더가 있는 브라우저 요청만** 받는다(같은 오리진, `ALLOWED_ORIGINS`, 또는 `ALLOW_LOCAL_ORIGINS="true"`일 때의 localhost). Origin 없는 요청(curl 등)은 403 `forbidden_origin` — `/api/extract`가 외부 fetch 프록시로 열리지 않는다. `GET /api/health`만 Origin 없는 상태 확인을 허용한다.
 - 모든 API 응답: `Cache-Control: no-store` · `X-Robots-Tag: noindex, nofollow` · `X-Content-Type-Options: nosniff` · `Referrer-Policy: no-referrer`.
-- 정적 응답: CSP(`default-src 'self'; script-src 'self'; ... connect-src 'self' https://openrouter.ai; frame-ancestors 'none'`) + `X-Frame-Options: DENY` + `X-Robots-Tag: noindex`.
+- 정적 응답: CSP(`default-src 'self'; script-src 'self'; ... connect-src 'self'; frame-ancestors 'none'`) + `X-Frame-Options: DENY` + `X-Robots-Tag: noindex`. `index.html`의 meta CSP도 동일하게 `connect-src 'self'`만 허용한다(브라우저는 OpenRouter를 직접 호출하지 않고 Worker가 1회성 중계).
 
 ### 공용 코어(`lens-core.js`)
 
@@ -136,22 +161,36 @@ lens-reader/
 
 | 위협 | 구현 | 테스트 |
 |---|---|---|
-| SSRF — 내부망 접근 | `http/https`만 · `user:pass@` 금지 · 포트 80/443만 · 사설/루프백/링크로컬/메타데이터 CIDR(IPv4·IPv6, `::ffff:`·NAT64 포함) 차단 · 호스트명은 DoH로 A/AAAA를 미리 풀어 전부 공인 IP인지 확인 | 30+ URL 거부 케이스, DNS가 사설 IP 반환 시 요청 전 차단 |
+| SSRF — 내부망 접근 | `http/https`만 · `user:pass@` 금지 · 포트 80/443만 · 사설/루프백/링크로컬/메타데이터 CIDR(IPv4·IPv6, `::ffff:`·NAT64·**6to4 `2002::/16`·Teredo `2001:0000::/32`** 내장 IPv4 포함) 차단 · 호스트명은 DoH로 A/AAAA를 미리 풀어 전부 공인 IP인지 확인. **DNS rebinding TOCTOU 한계는 4-A절 참고** | 30+ URL 거부 케이스, DNS가 사설 IP 반환 시 요청 전 차단, 6to4/Teredo 내장 사설 IPv4 거부 |
 | 리다이렉트 우회 | `redirect:'manual'`로 직접 추적 **최대 3회**, 매 홉 `validateUrl`·IP 재검증, 최종 origin의 robots.txt도 재확인 | 4회째 `too_many_redirects`, 내부망 리다이렉트·사설 IP 리다이렉트 `ssrf_blocked` |
-| 대용량·오응답 폭탄 | 타임아웃 8초(`AbortController`), 응답 2 MB 스트림 상한(초과 시 reader 취소), `text/html`만, 본문 12,000자 상한 | `too_large`, `timeout`, `not_html`, `upstream_blocked` |
+| 대용량·오응답 폭탄 | 타임아웃 8초(`AbortController`), 응답 2 MB 스트림 상한(초과 시 reader 취소), `text/html`만, 본문 12,000자 상한. **요청 본문**: `Content-Length` 유무와 무관하게 `request.body.getReader()` 스트림으로 `maxBytes`까지만 읽고 초과 즉시 `reader.cancel()`·413 | `too_large`, `timeout`, `not_html`, `upstream_blocked`, 스트림 초과 시 cancel·413 |
 | 로봇 정책 | `robots.txt`(RFC 9309: UA 지정 그룹 우선, 최장 일치, `*`·`$`), `X-Robots-Tag`·`meta robots`의 `noai`/`noindex`/`none` 거부, 5xx·조회 불가는 보수적 거부, 옵트아웃 도메인 블록리스트(env + KV `blocked:<host>`) | robots 6케이스, meta/X-Robots-Tag noai, blocked_domain |
-| 원문 재배포 금지 | Worker가 추출 원문 텍스트를 **요청 메모리에서만** 소비 후 폐기. API 응답·KV 캐시·화면에 원문 전문 없음(메타 + 140자 excerpt만). fact `quote`는 접힌 "근거 인용 보기"에만 | 응답·KV 캐시에 뒷문단 원문 부재 검증 |
-| 프롬프트 인젝션 | 본문을 `<article_data>` 데이터 블록으로만 전달, 본문 내 닫기 태그 무력화, "지시문 실행 금지" 시스템 규칙. fact 결과는 서버 결정적 검증(원문 실재 토큰·인용만) + 렌더는 Fact-Lock + 금지어 | 닫기 태그 무력화, 환각 토큰·미검증 불확실성 claim drop |
-| 출력 XSS | 자체 markdown-lite 렌더러가 모든 텍스트 escape 후에만 마크업 부여(원시 HTML 금지) · CSP · `externally` 로드 0 | `escapeHtml`, CSP 헤더 |
-| 프록시 오용 | `/api/*` Origin 허용목록(`ALLOWED_ORIGINS`) + localhost만 허용, preflight, `application/json`만, 본문 크기 상한, IP별 분당 6회, 전역 일일 Neurons 예산 | forbidden_origin, rate_limited, budget_exhausted, 415/413 |
-| 키·로그 | BYO 키는 localStorage에만 보관, 요청 1회성 헤더 전달, 서버 저장·로그·에코 없음 | BYO 응답·KV에 키 부재 검증 |
+| 원문 재배포 금지 | Worker가 추출 원문 텍스트를 **요청 메모리에서만** 소비 후 폐기. API 응답·캐시·화면에 원문 전문 없음(메타 + 140자 excerpt만). fact `quote`는 접힌 "근거 인용 보기"에만 | 응답·캐시에 뒷문단 원문 부재 검증 |
+| 프롬프트 인젝션 · 근거 검증 | 본문을 `<article_data>` 데이터 블록으로만 전달, 본문 내 닫기 태그 무력화, "지시문 실행 금지" 시스템 규칙. fact 결과는 서버 결정적 검증: **인용은 전체 문장 일치 또는 모든 `...` 조각(각 8자 이상)이 순서대로 일치**해야 통과, **`statement` 숫자 검사는 단위 없는 정수까지 포함**(단어·코드 속 숫자 제외) + 렌더는 Fact-Lock + 금지어 | 닫기 태그 무력화, 환각 토큰·앞 80자만 맞는 인용·일부 조각만 맞는 인용·단위 없는 정수 stray drop |
+| 출력 XSS | 자체 markdown-lite 렌더러가 모든 텍스트 escape 후에만 마크업 부여(원시 HTML 금지) · CSP(`connect-src 'self'`) · `externally` 로드 0 | `escapeHtml`, CSP 헤더·meta에 `openrouter.ai` 부재 |
+| 프록시 오용 | **POST `/api/*` Origin 필수**(같은 오리진/`ALLOWED_ORIGINS`, 로컬은 `ALLOW_LOCAL_ORIGINS="true"`일 때만; 운영 기본값 `"false"`), preflight, `application/json`만, 본문 크기 상한, IP별 분당 6회(같은 isolate 동시 요청 직렬화, **fail-closed** 503), 전역 일일 Neurons 예산(**fail-closed** 503) | Origin 없는 POST 403, `ALLOW_LOCAL_ORIGINS` 미설정 시 localhost 거부, 동시 요청 한도 직렬화, KV 실패 시 503 |
+| 키·로그 | BYO 키는 **기본 페이지 세션 메모리에만**(창을 닫으면 삭제). **"이 기기에 기억하기"를 체크하고 저장한 경우에만** `localStorage(urlLens.byo)`에 보관, 구버전 `localStorage` 키는 메모리로 옮기고 삭제. 요청 1회성 헤더 전달, 서버 저장·로그·에코 없음 | BYO 응답·KV에 키 부재 검증, 메모리 기본/체크 시 저장/마이그레이션 단위 테스트 |
+
+### 4-A. DNS rebinding TOCTOU 한계 (솔직한 범위)
+
+- `fetchWithGuards`는 DoH(`cloudflare-dns.com`)로 A/AAAA를 미리 풀어 전부 공인 IP인지 확인한 뒤 `fetch(current)`를 보낸다. 그러나 **`fetch()`는 연결 시점에 호스트명을 다시 해석**한다. Workers `fetch` API에는 해석한 IP로 연결을 고정하는 옵션이 없다.
+- 따라서 TTL 0 도메인이 **DoH 응답에는 공인 IP를, Worker의 실제 연결에는 사설·메타데이터 IP를** 주는 DNS rebinding은 이 코드만으로 막지 못한다(TOCTOU). 이 레포는 **Cloudflare Workers 플랫폼의 사설·링크로컬 egress 차단에 의존**하며, 그 동작은 로컬·모의 환경에서 검증할 수 없어 **실제 Cloudflare 런타임에서 아직 미검증**이다(6-C 체크리스트).
+- 완화: DoH 사전 검사로 일반적인 사설 IP 매핑·리다이렉트는 차단, 리다이렉트 매 홉 재검증, 포트 80/443·`http/https`만 허용, 응답 2 MB·8초 제한. 더 강한 보장이 필요하면 egress 프록시(공인 IP 고정) 뒤로 보내거나 플랫폼 제약을 별도 검증한다.
+
+### 4-B. 레이트리밋·예산 저장소와 한계 (Cache API · KV · Durable Object 전환 경로)
+
+- **저장소 배치**: 레이트리밋 카운터(`rl:<ipHash>:<minute>`)와 fact/render 24h 캐시(`fact:…`·`render:…`)는 `caches.default`(**Cache API**, 무료·쓰기 한도 없음)를 먼저 쓰고, Cache API가 없는 환경(로컬 Node 테스트·모의)에서는 KV로 폴백한다. 일일 AI 예산(`budget:YYYY-MM-DD`)은 전역 공유가 필요하므로 KV를 쓴다.
+- **요청당 KV 쓰기**: 운영(Cache API 사용)에서는 Workers AI 호출당 예산 1회만 KV에 쓴다. URL 읽기+렌즈 렌더 흐름 기준 보통 **2회**(fact 1 + render 1, 재시도 시 1회 추가). 무료 KV 쓰기 1,000/일 기준 **대략 하루 500회 흐름**이 상한이다(Cache API 미지원 환경에서는 레이트리밋·캐시까지 KV에 써서 훨씬 빨리 소진).
+- **원자성**: 같은 isolate 안의 동시 요청은 `withCounterLock`으로 `get→check→put`을 직렬화한다. 그러나 **서로 다른 isolate·콜로의 동시 요청은 KV `get→put`이 원자적이지 않아** 한도를 조금 넘겨 예약할 수 있다(레이트리밋은 Cache API도 콜로 단위라 전역 공유가 아니다). 정확한 전역 원자 카운터가 필요하면 **Durable Object**로 이관한다: `env.BUDGET.idFromName('budget:' + kstDateKey())`·`env.RATE_LIMITER.idFromName(ipHash + ':' + minute)`로 단일 인스턴스에 라우팅하고 `state.storage.transaction()`(또는 `blockConcurrencyWhile` + 단일 writer)으로 증가·검사·TTL(`deleteAlarm`)을 처리한다. Durable Object는 유료 플랜(또는 계정의 무료 한도) 확인 후 `wrangler.toml`에 `[[durable_objects.bindings]]`·`[[migrations]]`를 추가한다.
+- **fail-closed**: 카운터 읽기/쓰기가 실패하면 조용히 통과시키지 않는다. 레이트리밋은 503 `rate_limit_unavailable`, 무료 AI 예산은 AI 호출 전에 503 `budget_unavailable`로 닫고(`console.error`에 키·IP·원문 없이 한 줄 로그), BYO OpenRouter 키 경로는 계속 동작한다. KV 바인딩이 없는 배포도 같은 503으로 닫힌다.
+- **실런타임 미검증**: Cache API가 `workers.dev`에서 기대대로 동작하는지(cache.put 허용 호스트, TTL, 콜로 일관성)는 배포 후 6-C에서 확인한다.
 
 ---
 
 ## 5. AI 호출 (하이브리드)
 
-1. **무료 기본 경로 — Cloudflare Workers AI**: `env.AI.run(env.AI_MODEL, ...)`, 기본 모델 `@cf/openai/gpt-oss-20b`(중형, `wrangler.toml` vars로 교체 가능). 호출 전 KV 일일 예산 카운터(`budget:YYYY-MM-DD`, 기본 8,000 Neurons 상한·호출당 45 추정)를 확인하고, 소진 시 `429 budget_exhausted` + BYO 키/09:00(KST) 안내.
-2. **BYO API Key — OpenRouter**: UI `🔑 내 OpenRouter 키로 상위 모델 쓰기`에 키(·모델)를 입력 → localStorage 저장 → 요청 헤더 `X-OpenRouter-Key`로 **1회성 중계**(서버 저장·로그 X). 키가 있으면 예산과 무관하게 OpenRouter 사용, 모델은 body `model`(예: `google/gemini-2.5-flash`) 또는 `OPENROUTER_MODEL`.
+1. **무료 기본 경로 — Cloudflare Workers AI**: `env.AI.run(env.AI_MODEL, ...)`, 기본 모델 `@cf/openai/gpt-oss-20b`(중형, `wrangler.toml` vars로 교체 가능). 호출 전 KV 일일 예산 카운터(`budget:YYYY-MM-DD`, 기본 8,000 Neurons 상한·호출당 45 추정)를 같은 isolate 안에서 직렬화해 **예약(increment)** 하고, 소진 시 `429 budget_exhausted` + BYO 키/09:00(KST) 안내. KV 읽기·쓰기 실패 시에는 제한이 꺼지지 않도록 `503 budget_unavailable`로 닫는다(4-B절).
+2. **BYO API Key — OpenRouter**: UI `🔑 내 OpenRouter 키로 상위 모델 쓰기`에 키(·모델)를 입력하면 **기본은 페이지 세션 메모리에만** 보관한다(창을 닫거나 새로고침하면 삭제). “이 기기에 기억하기” 체크박스를 켜고 저장한 경우에만 `localStorage(urlLens.byo)`에 보관한다. 키는 요청 헤더 `X-OpenRouter-Key`로 **1회성 중계**(서버 저장·로그 X). 키가 있으면 예산과 무관하게 OpenRouter 사용, 모델은 body `model`(예: `google/gemini-2.5-flash`) 또는 `OPENROUTER_MODEL`.
 3. 키 미입력 시에도 데모(내장 샘플)/무료 경로로 동작한다.
 
 > 참고: Workers AI Free 10,000 Neurons/일은 매일 00:00 UTC(09:00 KST) 초기화. 모델·프롬프트에 따라 호출당 Neurons가 다르므로 `NEURONS_PER_CALL`·`DAILY_NEURON_BUDGET`은 배포 후 대시보드 실측으로 조정한다.
@@ -174,7 +213,7 @@ lens-reader/
    npx wrangler kv namespace create CACHE      # 출력된 id 를 wrangler.toml 에
    ```
    - `wrangler.toml`: `[[kv_namespaces]]`의 `id`/`preview_id`를 발급값으로 교체
-   - `ALLOWED_ORIGINS`: 같은 오리진은 자동 허용이라 비워 둬도 된다. localhost/127.0.0.1은 `ALLOW_LOCAL_ORIGINS`로 허용
+   - `ALLOWED_ORIGINS`: 같은 오리진은 자동 허용이라 비워 둬도 된다. localhost/127.0.0.1은 `ALLOW_LOCAL_ORIGINS`로 허용 — **운영 기본값은 `"false"`** 이므로 `wrangler.toml`은 그대로 두고 로컬은 `scripts/dev-server.mjs`(내부에서 `"true"` 설정)만 쓰도록 한다.
    - (선택) `AI_MODEL`을 실측 품질에 맞춰 교체, `RATE_LIMIT_PER_MIN`·`DAILY_NEURON_BUDGET` 조정
 2. **Worker + 정적 자산 한 번에 배포**
    ```bash
@@ -217,8 +256,8 @@ Pages 정적 사이트는 `/api/*`를 서버로 보내지 못하므로, `pages.d
 ### 6-C. 보류 항목 · 배포 후 필수 검증
 
 - **커스텀 도메인 `reader.aicelllab.com` 연결: 보류** — 2027-01-05 AdSense 재확인 이후에 붙인다. 그 전까지 `wrangler.toml`에 route/custom_domain을 넣지 않고, UI·문서의 링크는 `workers.dev`/`pages.dev` 기준으로만 안내한다.
-- 배포 후 첫 E2E에서 확인할 것(현재 미검증): ① 실제 `HTMLRewriter` 본문 추출 품질 ② 실제 Workers AI 모델·Neurons 실측(`NEURONS_PER_CALL` 보정) ③ OpenRouter BYO 실호출·키 비저장 ④ DoH 실해석·robots.txt/`noai` 실동작 ⑤ KV 쓰기 한도·캐시 hit.
-- `/api/health`의 `{ ok:true }`는 배포 확인의 시작일 뿐 — 위 5개가 실측되기 전까지 README·UI의 "실제 Cloudflare 런타임 미검증" 표기를 유지한다.
+- 배포 후 첫 E2E에서 확인할 것(현재 미검증): ① 실제 `HTMLRewriter` 본문 추출 품질 ② 실제 Workers AI 모델·Neurons 실측(`NEURONS_PER_CALL` 보정) ③ OpenRouter BYO 실호출·키 비저장 ④ DoH 실해석·robots.txt/`noai` 실동작 ⑤ **Cache API(`caches.default`) 동작** — `rl:` 카운터·`fact:`/`render:` 캐시가 KV가 아닌 Cache API에 저장되는지, `workers.dev`에서 `cache.put`이 허용되는지 ⑥ **Origin 정책** — 같은 오리진 POST 200, Origin 없는 curl POST 403 ⑦ **fail-closed** — KV를 일부러 막은 테스트 배포에서 503 `rate_limit_unavailable`/`budget_unavailable` ⑧ **Workers 플랫폼 사설 IP egress 차단** — DNS rebinding TOCTOU 위험 범위 확인(4-A절).
+- `/api/health`의 `{ ok:true }`는 배포 확인의 시작일 뿐 — 위 항목이 실측되기 전까지 README·UI의 "실제 Cloudflare 런타임 미검증" 표기를 유지한다.
 
 ### 배포 시 필요한 최소 작업 요약
 - Cloudflare 계정 로그인(무료 플랜) + **KV 네임스페이스 1개 생성**(`CACHE`) + `wrangler.toml`의 `id` 기입 → `npx wrangler deploy` → `https://url-lens-reader.<account-subdomain>.workers.dev`
@@ -236,10 +275,12 @@ Pages 정적 사이트는 `/api/*`를 서버로 보내지 못하므로, `pages.d
 | Workers 요청 | 100,000/일 | 정적 자산은 별도 무료 |
 | Workers CPU | 호출당 10ms | 본문 추출은 HTMLRewriter(네이티브 스트리밍)로 CPU 절약 |
 | Workers AI | 10,000 Neurons/일 | UI가 `DAILY_NEURON_BUDGET=8000`에서 무료 경로를 닫고 BYO 안내 |
-| KV | 읽기 10만/일 · **쓰기 1,000/일** · 1GB | 요청당 대략 캐시·예산·레이트리밋으로 쓰기 몇 회 → 실질 일 ~150~200 요청 선이 MVP 상한. 트래픽이 늘면 캐시는 Cache API, 레이트리밋은 Cloudflare Rate Limiting 규칙으로 이관(v1.1) |
+| KV | 읽기 10만/일 · **쓰기 1,000/일** · 1GB | 운영에서는 **일일 예산 카운터만** KV에 쓴다(Workers AI 호출당 1회 → 전형적인 URL+렌즈 흐름 2회 → 대략 하루 500회 흐름 상한, 재시도 시 +1). 레이트리밋 카운터·fact/render 24h 캐시는 Cache API로 이관(4-B절). Cache API가 없는 환경만 KV 폴백 |
+| Cache API (`caches.default`) | 무료 · 쓰기 한도 없음 · **콜로 단위** | 레이트리밋 카운터(TTL 120s)·fact/render 24h 캐시에 사용. 전역 공유가 아니므로 정확한 전역 레이트리밋이 필요하면 Durable Object·Cloudflare Rate Limiting 규칙으로 이관 |
 
-- 캐시: `/api/fact` → `fact:{sha256(url)}`(TTL 24h, fact+메타만 저장) · `/api/render` → `render:{sha256(lens|fact)}`(TTL 24h)
+- 캐시: `/api/fact` → `fact:{sha256(url)}`(TTL 24h, fact+메타만 저장) · `/api/render` → `render:{sha256(lens|fact)}`(TTL 24h) — Cache API 우선, 없으면 KV.
 - 렌즈는 선택한 것부터 1개씩 렌더한다(초기 Neurons 절약, BYO는 동일 흐름에서 무료 한도 무관).
+- **Durable Object 전환 경로**: 정확한 전역 원자 카운터가 필요해지면 ① `wrangler.toml`에 `[[durable_objects.bindings]]`(BUDGET·RATE_LIMITER) + `[[migrations]]` 추가·`new_sqlite_classes`로 클래스 등록 ② Worker에 `export class BudgetCounter`/`RateLimiter extends DurableObject` 구현 — `state.storage.transaction()` 안에서 `get→check→put`과 TTL 정리(alarm으로 `deleteAll`) ③ Worker에서는 `env.BUDGET.idFromName('budget:'+kstDateKey())` · `env.RATE_LIMITER.idFromName(ipHash+':'+minute)`의 `.fetch()`/RPC로 단일 인스턴스 호출 ④ KV의 `budget:` 카운터 경로 제거. 플랜·요금 확인 후 이관한다.
 
 ---
 
@@ -252,6 +293,10 @@ Pages 정적 사이트는 `/api/*`를 서버로 보내지 못하므로, `pages.d
 - 붙여넣기 모드·`dev-server`의 AI는 **규칙 기반(휴리스틱)**이며 LLM 품질이 아니다 — 실제 AI는 Workers AI/OpenRouter 경로에서만.
 - Workers Free 10ms CPU 안에 들어가도록 추출은 스트리밍으로 구현했으나, 실제 사이트 5개 E2E는 **배포 후** 실측이 필요하다(로컬은 모의 fetch 검증).
 - `noai`/`noindex` 메타·`X-Robots-Tag`·robots.txt 5xx는 모두 보수적으로 거부한다.
+- **DNS rebinding TOCTOU**: DoH 사전 확인 후 `fetch()`가 호스트명을 다시 해석한다. Workers fetch로는 연결 IP를 고정할 수 없어, 이 코드는 Workers 플랫폼의 사설·링크로컬 egress 차단에 의존한다 — 실제 Cloudflare 런타임 미검증(4-A절).
+- **카운터 원자성**: 레이트리밋·예산은 같은 isolate 안에서만 직렬화되고, 교차 isolate/콜로에서는 KV `get→put`·Cache API 콜로 캐시가 비원자적이다. 정확한 전역 원자 카운터는 Durable Object 전환 경로로 남긴다(4-B·7절).
+- **Cache API 실런타임 미검증**: `workers.dev`에서 Cache API 동작은 배포 후 6-C 체크리스트로 실측한다.
+- **`shared/` 분리 보류**: `public/lens-core.js`의 UMD 전역 + 상대경로 import 구조는 브라우저·Worker·Node가 그대로 쓸 수 있어 유지한다. named export + `shared/` 이동은 정적 자산 경로·CSP·테스트 로더를 함께 바꾸는 리팩터링이라 v1.1에서 별도로 다룬다.
 - 옵트아웃/삭제 요청 창구: `BLOCKED_DOMAINS` 환경변수 또는 KV `blocked:<hostname>` 추가 즉시 차단(셀프서비스 페이지는 v1.1).
 
 ---
@@ -259,8 +304,11 @@ Pages 정적 사이트는 `/api/*`를 서버로 보내지 못하므로, `pages.d
 ## 9. 테스트 요약 (2026-12-29 로컬·모의 환경 실행)
 
 ```
-npm test                        → # tests 66 · # pass 66 · # fail 0        [로컬·모의: Mock fetch/KV/AI]
-python3 scripts/screenshot.py   → RESULT: PASS (console_errors=0, page_errors=0) [로컬·모의: dev-server 목 AI]
+npm test                        → # tests 84 · # pass 84 · # fail 0        [로컬·모의: Mock fetch/KV/Cache API/AI]
+  (기존 66개 + 보안 리뷰 회귀 18개: tests/security-review.test.mjs)
+CI (.github/ci-workflow.yml)   → npm test · gitleaks · semgrep(로컬 규칙) · osv-scanner — .github/workflows/ci.yml 로 복사 후 PR에서 실행(로컬에서는 YAML 구문 검증만)
+python3 scripts/screenshot.py   → 직전 실행 PASS (console_errors=0, page_errors=0) [로컬·모의: dev-server 목 AI]
+  ※ 이번 보안 리뷰 반영 변경 후에는 작업 환경에 Chromium 시스템 라이브러리(libnspr4 등)가 없어 재실행하지 못했다. UI 변경(BYO 체크박스·byo-store.js) 후 배포 전 재실행 필요.
   desktop 1440×960 · mobile 390×844 (가로 넘침 0)
   팩트 6/6 · 숫자·단위 11/11 · 조건 6/6 · 불확실성 4/4
   검증 범위(#lockScope) · 압축 기준(#articleCompress) · AI 재작성 고지(#aiRewriteNote/#origLink) · 검증 환경 배지(#envFlag) 확인

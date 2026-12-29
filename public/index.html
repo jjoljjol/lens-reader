@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="description" content="URL 하나로 수치·단위·조건·불확실성을 fact.json에 잠그고, 고른 말투로만 다시 읽는 AIorSI URL Lens Reader">
   <meta name="theme-color" content="#f5f7fb">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://openrouter.ai; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>URL Lens Reader · AIorSI</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ccircle cx='14' cy='14' r='7' fill='none' stroke='white' stroke-width='2.6'/%3E%3Cpath d='M19.5 19.5 25 25' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
@@ -83,7 +83,7 @@
       </div>
 
       <details class="byo" id="byoDetails">
-        <summary>🔑 내 OpenRouter 키로 상위 모델 쓰기 <span class="muted small">(선택 · 키는 이 브라우저에만 저장)</span></summary>
+        <summary>🔑 내 OpenRouter 키로 상위 모델 쓰기 <span class="muted small">(선택 · 기본은 페이지 메모리에만 보관, 창을 닫으면 삭제)</span></summary>
         <div class="byo-grid">
           <label class="field field-key"><span>OpenRouter API Key</span>
             <input id="byoKey" type="password" placeholder="sk-or-v1-…" autocomplete="off" spellcheck="false">
@@ -102,7 +102,9 @@
             <button type="button" class="btn ghost small" id="byoClear">지우기</button>
           </div>
         </div>
-        <p class="muted small byo-note">키는 이 브라우저의 localStorage에만 보관되며, AI 요청 1회성으로만 전달됩니다. 서버에 저장하거나 로그에 남기지 않습니다. 비워 두면 무료 Workers AI 경로로 동작합니다.</p>
+        <label class="byo-remember"><input type="checkbox" id="byoRemember"> 이 기기에 기억하기 <span class="muted small">(localStorage에 저장 · 공용 PC에서는 켜지 마세요)</span></label>
+        <p class="muted small byo-note">키는 기본적으로 이 페이지 메모리에만 있어 창을 닫거나 새로고침하면 사라집니다. ‘이 기기에 기억하기’를 체크하고 저장한 경우에만 이 브라우저의 localStorage에 보관합니다. 키는 AI 요청 1회성으로만 서버로 전달되며, 서버에 저장하거나 로그에 남기지 않습니다. 비워 두면 무료 Workers AI 경로로 동작합니다.</p>
+        <p class="muted small hidden" id="byoMigrated">이전 버전이 브라우저에 저장해 둔 키를 이 페이지 메모리로 옮기고 브라우저 저장소에서는 지웠습니다. 기기에 기억하려면 ‘이 기기에 기억하기’를 체크하고 저장하세요.</p>
       </details>
     </section>
 
@@ -165,6 +167,7 @@
 
   <script src="cartridges.js"></script>
   <script src="lens-core.js"></script>
+  <script src="byo-store.js"></script>
   <script src="samples.js"></script>
   <script src="app.js"></script>
 </body>

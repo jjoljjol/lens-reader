@@ -19,7 +19,8 @@ const LensCore = globalThis.LensCore;
 
 export const VERSION = '0.1.0';
 
-const STATIC_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://openrouter.ai; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// 브라우저는 OpenRouter를 직접 호출하지 않는다(Worker가 1회성 중계) → connect-src는 'self'만
+const STATIC_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /* ── 유틸 ───────────────────────────────────────────────── */
 async function sha256Hex(str) {
@@ -40,7 +41,8 @@ function parseAllowedOrigins(env) {
 export function isOriginAllowed(origin, env) {
   if (!origin) return false;
   if (parseAllowedOrigins(env).includes(origin)) return true;
-  if (String((env && env.ALLOW_LOCAL_ORIGINS) ?? 'true') !== 'false') {
+  // 로컬 개발 오리진은 ALLOW_LOCAL_ORIGINS === 'true'를 명시했을 때만 허용한다(운영 기본값 false)
+  if (String((env && env.ALLOW_LOCAL_ORIGINS) ?? 'false').toLowerCase() === 'true') {
     try {
       const u = new URL(origin);
       const h = u.hostname;
@@ -81,17 +83,51 @@ function withStaticHeaders(res) {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
-/* ── 요청 바디 ──────────────────────────────────────────── */
-async function readJsonBody(request, maxBytes = 16384) {
+/* ── 요청 바디 ──────────────────────────────────────────── *
+ * Content-Length 헤더 유무와 무관하게 스트림(getReader)으로 maxBytes까지만 읽는다.
+ * 초과하는 순간 reader.cancel() 후 413. Content-Length가 없거나 거짓이어도 전량 버퍼링하지 않는다.
+ */
+export async function readJsonBody(request, maxBytes = 16384) {
   const ct = (request.headers.get('content-type') || '').toLowerCase();
   if (!ct.includes('application/json')) throw new GuardError('unsupported_media_type', 'Content-Type: application/json 요청만 받습니다.', 415);
   const declared = Number(request.headers.get('content-length') || 0);
-  if (declared && declared > maxBytes) throw new GuardError('body_too_large', '요청 본문이 너무 큽니다.', 413);
-  const buf = await request.arrayBuffer();
-  if (buf.byteLength > maxBytes) throw new GuardError('body_too_large', '요청 본문이 너무 큽니다.', 413);
-  if (!buf.byteLength) return {};
+  if (declared && declared > maxBytes) {
+    try { if (request.body && typeof request.body.cancel === 'function') await request.body.cancel(); } catch (e) { /* ignore */ }
+    throw new GuardError('body_too_large', '요청 본문이 너무 큽니다.', 413);
+  }
+  let bytes;
+  if (!request.body || typeof request.body.getReader !== 'function') {
+    // 스트림이 없는 환경의 폴백 — 읽은 뒤에도 크기를 검사한다
+    const buf = new Uint8Array(await request.arrayBuffer());
+    if (buf.byteLength > maxBytes) throw new GuardError('body_too_large', '요청 본문이 너무 큽니다.', 413);
+    bytes = buf;
+  } else {
+    const reader = request.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength) {
+          total += value.byteLength;
+          if (total > maxBytes) {
+            try { await reader.cancel(); } catch (e) { /* ignore */ }
+            throw new GuardError('body_too_large', '요청 본문이 너무 큽니다.', 413);
+          }
+          chunks.push(value);
+        }
+      }
+    } finally {
+      try { reader.releaseLock(); } catch (e) { /* ignore */ }
+    }
+    bytes = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) { bytes.set(c, off); off += c.byteLength; }
+  }
+  if (!bytes.byteLength) return {};
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(buf));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not object');
     return parsed;
   } catch (e) {
@@ -99,41 +135,168 @@ async function readJsonBody(request, maxBytes = 16384) {
   }
 }
 
-/* ── 레이트리밋 (IP 해시 × 분) ──────────────────────────── */
+/* ── Cache API · KV 어댑터 ──────────────────────────────── *
+ * 무료 KV는 쓰기 1,000/일이라 레이트리밋 카운터·24h 캐시까지 KV에 쓰면 금방 소진된다.
+ * → 레이트리밋 카운터와 fact/render 24h 캐시는 Cache API(caches.default, 무료·쓰기 한도 없음)를 먼저 쓰고,
+ *   Cache API가 없는 환경(로컬 Node 테스트·모의)에서는 KV로 폴백한다.
+ * → 일일 AI 예산은 전역 공유가 필요하므로 KV를 쓴다(아래 makeBudgetEnsurer).
+ * 한계: Cache API는 데이터센터(콜로) 단위라 전역 공유가 아니다. 레이트리밋은 콜로별 근사이고,
+ *       KV get→put도 원자적이지 않아 서로 다른 isolate의 동시 요청은 한도를 조금 넘길 수 있다.
+ *       정확한 전역 원자 카운터가 필요하면 Durable Object로 이관한다(README 7·8절).
+ */
+const INTERNAL_CACHE_BASE = 'https://cache.url-lens-reader.internal/';
+
+function getEdgeCache() {
+  try {
+    if (typeof caches !== 'undefined' && caches && caches.default && typeof caches.default.match === 'function' && typeof caches.default.put === 'function') {
+      return caches.default;
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+function edgeCacheRequest(key) {
+  return new Request(INTERNAL_CACHE_BASE + key, { method: 'GET' });
+}
+
+async function edgeCacheGetJson(key) {
+  const cache = getEdgeCache();
+  if (!cache) return { available: false, value: null };
+  try {
+    const res = await cache.match(edgeCacheRequest(key));
+    if (!res) return { available: true, value: null };
+    return { available: true, value: await res.json() };
+  } catch (e) {
+    return { available: false, value: null };
+  }
+}
+
+async function edgeCachePutJson(key, value, ttlSeconds) {
+  const cache = getEdgeCache();
+  if (!cache) return false;
+  try {
+    const res = new Response(JSON.stringify(value), {
+      status: 200,
+      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': `max-age=${ttlSeconds}` },
+    });
+    await cache.put(edgeCacheRequest(key), res);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function getCachedJson(env, key) {
+  const edge = await edgeCacheGetJson(key);
+  if (edge.available) return edge.value;
+  if (env.CACHE && typeof env.CACHE.get === 'function') {
+    try { return await env.CACHE.get(key, 'json'); } catch (e) { return null; }
+  }
+  return null;
+}
+
+async function putCachedJson(env, key, value, ttlSeconds) {
+  if (await edgeCachePutJson(key, value, ttlSeconds)) return;
+  if (env.CACHE && typeof env.CACHE.put === 'function') {
+    try { await env.CACHE.put(key, JSON.stringify(value), { expirationTtl: ttlSeconds }); }
+    catch (e) { console.error('[cache] KV put failed'); }
+  }
+}
+
+/* 같은 isolate 안의 동시 요청은 카운터 갱신(get→check→put)을 직렬화한다 */
+let counterChain = Promise.resolve();
+function withCounterLock(fn) {
+  const run = counterChain.then(fn, fn);
+  counterChain = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+/* ── 레이트리밋 (IP 해시 × 분) ──────────────────────────── *
+ * Cache API 카운터 우선 → 실패·미지원 시 KV 폴백. 어느 쪽도 읽기/쓰기가 안 되면 fail-closed(503)로
+ * 제한이 조용히 꺼지지 않게 한다.
+ */
 async function enforceRateLimit(request, env) {
-  if (!env.CACHE || typeof env.CACHE.get !== 'function') return;
   const ip = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
   const ipHash = (await sha256Hex('rl|' + ip)).slice(0, 16);
   const minute = Math.floor(Date.now() / 60000);
   const key = `rl:${ipHash}:${minute}`;
   const limit = Number(env.RATE_LIMIT_PER_MIN || 6);
-  let count = 0;
-  try { count = Number(await env.CACHE.get(key)) || 0; } catch (e) { /* ignore */ }
-  if (count >= limit) {
-    throw new GuardError('rate_limited', `요청이 너무 잦습니다. 1분에 ${limit}회까지 사용할 수 있습니다. 잠시 후 다시 시도해 주세요.`, 429);
-  }
-  try {
-    await env.CACHE.put(key, String(count + 1), { expirationTtl: 120 });
-  } catch (e) { /* KV 쓰기 실패는 요청을 막지 않음 */ }
+  const msg = `요청이 너무 잦습니다. 1분에 ${limit}회까지 사용할 수 있습니다. 잠시 후 다시 시도해 주세요.`;
+
+  return withCounterLock(async () => {
+    const cache = getEdgeCache();
+    if (cache) {
+      try {
+        const hit = await cache.match(edgeCacheRequest(key));
+        const count = hit ? (Number(await hit.text()) || 0) : 0;
+        if (count >= limit) throw new GuardError('rate_limited', msg, 429);
+        const next = new Response(String(count + 1), {
+          status: 200,
+          headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'max-age=120' },
+        });
+        await cache.put(edgeCacheRequest(key), next);
+        return;
+      } catch (e) {
+        if (e instanceof GuardError) throw e;
+        // Cache API 실패 → KV 폴백으로 제한 유지
+      }
+    }
+    if (!env.CACHE || typeof env.CACHE.get !== 'function' || typeof env.CACHE.put !== 'function') {
+      console.error('[rate_limit] counter store unavailable');
+      throw new GuardError('rate_limit_unavailable', '요청 한도를 확인할 수 없어 잠시 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.', 503);
+    }
+    let count;
+    try {
+      count = Number(await env.CACHE.get(key)) || 0;
+    } catch (e) {
+      console.error('[rate_limit] counter read failed');
+      throw new GuardError('rate_limit_unavailable', '요청 한도를 확인할 수 없어 잠시 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.', 503);
+    }
+    if (count >= limit) throw new GuardError('rate_limited', msg, 429);
+    try {
+      await env.CACHE.put(key, String(count + 1), { expirationTtl: 120 });
+    } catch (e) {
+      // fail-closed: 카운터를 기록하지 못하면 제한이 꺼진 채 통과시키지 않는다
+      console.error('[rate_limit] counter write failed');
+      throw new GuardError('rate_limit_unavailable', '요청 한도를 확인할 수 없어 잠시 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.', 503);
+    }
+  });
 }
 
-/* ── 일일 AI 예산 카운터 (KV) ───────────────────────────── */
+/* ── 일일 AI 예산 카운터 (KV, fail-closed) ──────────────── *
+ * 무료 Workers AI 호출 전에 per(추정 Neurons)만큼 예약(increment)한다.
+ * 읽기·쓰기 실패를 catch로 삼키지 않고 503 budget_unavailable로 닫는다.
+ * 같은 isolate 안에서는 withCounterLock으로 직렬화(교차 isolate 원자성은 README 7·8절 한계 참고).
+ */
 function makeBudgetEnsurer(env, isByo) {
   return async function ensureBudget() {
     if (isByo) return; // BYO 키는 사용자 한도를 쓰므로 예산 무관
-    if (!env.CACHE || typeof env.CACHE.get !== 'function') return;
+    if (!env.CACHE || typeof env.CACHE.get !== 'function' || typeof env.CACHE.put !== 'function') {
+      console.error('[budget] KV binding unavailable');
+      throw new GuardError('budget_unavailable', '무료 AI 한도를 확인할 수 없어 지금은 쓸 수 없습니다. 내 OpenRouter 키로 계속하거나 잠시 후 다시 시도하세요.', 503);
+    }
     const key = 'budget:' + kstDateKey();
     const per = Number(env.NEURONS_PER_CALL || 45);
     const cap = Number(env.DAILY_NEURON_BUDGET || 8000);
-    let cur = null;
-    try { cur = await env.CACHE.get(key, 'json'); } catch (e) { cur = null; }
-    cur = cur && typeof cur === 'object' ? cur : { neurons: 0, calls: 0 };
-    const used = Number(cur.neurons) || 0;
-    if (used + per > cap) {
-      throw new GuardError('budget_exhausted', '오늘의 무료 AI 한도를 다 썼습니다. 내 OpenRouter 키로 계속하거나 매일 09:00(KST) 이후에 다시 시도하세요.', 429);
-    }
-    const next = { neurons: used + per, calls: (Number(cur.calls) || 0) + 1 };
-    try { await env.CACHE.put(key, JSON.stringify(next), { expirationTtl: 172800 }); } catch (e) { /* ignore */ }
+    await withCounterLock(async () => {
+      let cur;
+      try { cur = await env.CACHE.get(key, 'json'); }
+      catch (e) {
+        console.error('[budget] counter read failed');
+        throw new GuardError('budget_unavailable', '무료 AI 한도를 확인할 수 없어 지금은 쓸 수 없습니다. 내 OpenRouter 키로 계속하거나 잠시 후 다시 시도하세요.', 503);
+      }
+      cur = cur && typeof cur === 'object' ? cur : { neurons: 0, calls: 0 };
+      const used = Number(cur.neurons) || 0;
+      if (used + per > cap) {
+        throw new GuardError('budget_exhausted', '오늘의 무료 AI 한도를 다 썼습니다. 내 OpenRouter 키로 계속하거나 매일 09:00(KST) 이후에 다시 시도하세요.', 429);
+      }
+      const next = { neurons: used + per, calls: (Number(cur.calls) || 0) + 1 };
+      try { await env.CACHE.put(key, JSON.stringify(next), { expirationTtl: 172800 }); }
+      catch (e) {
+        console.error('[budget] counter write failed');
+        throw new GuardError('budget_unavailable', '무료 AI 한도를 확인할 수 없어 지금은 쓸 수 없습니다. 내 OpenRouter 키로 계속하거나 잠시 후 다시 시도하세요.', 503);
+      }
+    });
   };
 }
 
@@ -184,25 +347,17 @@ async function handleExtract(body, env) {
 async function handleFact(body, request, env, origin, byok) {
   const url = validateUrl(body && body.url).toString();
   const cacheKey = 'fact:' + (await sha256Hex(url));
-  if (env.CACHE && typeof env.CACHE.get === 'function') {
-    try {
-      const cached = await env.CACHE.get(cacheKey, 'json');
-      if (cached && cached.fact && cached.source) {
-        return jsonResponse({ source: cached.source, fact: cached.fact, meta: { cached: true, mode: 'cache', version: VERSION } }, 200, origin, env);
-      }
-    } catch (e) { /* 캐시 조회 실패는 무시하고 새로 생성 */ }
+  const cached = await getCachedJson(env, cacheKey);
+  if (cached && cached.fact && cached.source) {
+    return jsonResponse({ source: cached.source, fact: cached.fact, meta: { cached: true, mode: 'cache', version: VERSION } }, 200, origin, env);
   }
 
   const ensureBudget = makeBudgetEnsurer(env, !!byok);
   const collected = await fetchAndExtract(url, { env }); // 원문 텍스트는 이 요청 메모리에서만 소비
   const out = await extractFact({ text: collected.text, source: collected.source, env, byok, ensureBudget });
 
-  if (env.CACHE && typeof env.CACHE.put === 'function') {
-    try {
-      // fact.json + 원문 메타만 저장 (원문 텍스트는 저장하지 않음)
-      await env.CACHE.put(cacheKey, JSON.stringify({ source: collected.source, fact: out.fact }), { expirationTtl: 86400 });
-    } catch (e) { /* ignore */ }
-  }
+  // fact.json + 원문 메타만 저장 (원문 텍스트는 저장하지 않음) — Cache API 우선, 없으면 KV
+  await putCachedJson(env, cacheKey, { source: collected.source, fact: out.fact }, 86400);
   return jsonResponse({
     source: collected.source,
     fact: out.fact,
@@ -221,23 +376,15 @@ async function handleRender(body, request, env, origin, byok) {
   if (factJson.length > 40000) throw new GuardError('invalid_fact', 'fact.json이 너무 큽니다.', 400);
 
   const cacheKey = 'render:' + (await sha256Hex(lens + '|' + factJson));
-  if (env.CACHE && typeof env.CACHE.get === 'function') {
-    try {
-      const cached = await env.CACHE.get(cacheKey, 'json');
-      if (cached && typeof cached.rendering === 'string') {
-        return jsonResponse({ rendering: cached.rendering, analysis: cached.analysis, lens, meta: { cached: true, mode: 'cache', version: VERSION } }, 200, origin, env);
-      }
-    } catch (e) { /* ignore */ }
+  const cached = await getCachedJson(env, cacheKey);
+  if (cached && typeof cached.rendering === 'string') {
+    return jsonResponse({ rendering: cached.rendering, analysis: cached.analysis, lens, meta: { cached: true, mode: 'cache', version: VERSION } }, 200, origin, env);
   }
 
   const ensureBudget = makeBudgetEnsurer(env, !!byok);
   const out = await renderLens({ fact, cartridge, env, byok, ensureBudget });
 
-  if (env.CACHE && typeof env.CACHE.put === 'function') {
-    try {
-      await env.CACHE.put(cacheKey, JSON.stringify({ rendering: out.rendering, analysis: out.analysis, gate: out.gate }), { expirationTtl: 86400 });
-    } catch (e) { /* ignore */ }
-  }
+  await putCachedJson(env, cacheKey, { rendering: out.rendering, analysis: out.analysis, gate: out.gate }, 86400);
   return jsonResponse({
     rendering: out.rendering,
     analysis: out.analysis,
@@ -250,18 +397,20 @@ async function handleRender(body, request, env, origin, byok) {
 async function handleApi(request, env, url) {
   const origin = request.headers.get('origin');
   const path = url.pathname;
-  // 같은 오리진(자체 정적 페이지에서의 호출)은 항상 허용, 그 외는 ALLOWED_ORIGINS/localhost 만
-  const originOk = !origin || origin === url.origin || isOriginAllowed(origin, env);
+  // 출처 정책: 같은 오리진(자체 정적 페이지) 또는 ALLOWED_ORIGINS(로컬은 ALLOW_LOCAL_ORIGINS='true'일 때만)만 허용.
+  // POST API는 Origin 헤더가 있는 브라우저 요청만 받는다(Origin 없는 curl 등이 /api/extract 외부 fetch 프록시를 열지 못하게).
+  // GET /api/health만 Origin 없는 상태 확인(모니터링)을 허용한다.
+  const selfOrigin = !!origin && origin === url.origin;
+  const originAllowed = selfOrigin || (!!origin && isOriginAllowed(origin, env));
 
   if (request.method === 'OPTIONS') {
-    if (!originOk) {
+    if (!originAllowed) {
       return jsonResponse({ error: 'forbidden_origin', message: '허용되지 않은 출처입니다.' }, 403, origin, env);
     }
-    const acao = origin ? (isOriginAllowed(origin, env) ? corsHeaders(origin, env) : { 'access-control-allow-origin': origin, 'vary': 'Origin' }) : {};
     return new Response(null, {
       status: 204,
       headers: {
-        ...acao,
+        ...corsHeaders(origin, env),
         'access-control-allow-methods': 'GET, POST, OPTIONS',
         'access-control-allow-headers': 'content-type, x-openrouter-key',
         'access-control-max-age': '600',
@@ -270,17 +419,19 @@ async function handleApi(request, env, url) {
     });
   }
 
-  if (!originOk) {
-    return jsonResponse({ error: 'forbidden_origin', message: '허용되지 않은 출처입니다.' }, 403, origin, env);
-  }
-
   if (path === '/api/health') {
+    if (origin && !originAllowed) {
+      return jsonResponse({ error: 'forbidden_origin', message: '허용되지 않은 출처입니다.' }, 403, origin, env);
+    }
     if (request.method !== 'GET') return jsonResponse({ error: 'method_not_allowed', message: 'GET만 허용합니다.' }, 405, origin, env);
     return jsonResponse(handleHealth(env), 200, origin, env);
   }
 
   if (path !== '/api/extract' && path !== '/api/fact' && path !== '/api/render') {
     return jsonResponse({ error: 'not_found', message: '없는 API 경로입니다.' }, 404, origin, env);
+  }
+  if (!originAllowed) {
+    return jsonResponse({ error: 'forbidden_origin', message: '허용되지 않은 출처입니다. 이 페이지를 통해 호출해 주세요.' }, 403, origin, env);
   }
   if (request.method !== 'POST') return jsonResponse({ error: 'method_not_allowed', message: 'POST만 허용합니다.' }, 405, origin, env);
 

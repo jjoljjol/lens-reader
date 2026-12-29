@@ -384,6 +384,8 @@ body.has-result .composer { max-width: 1180px; margin-top: 4px; }
 .field-key { flex: 1.2; min-width: 220px; }
 .field-model { flex: 1; min-width: 180px; }
 .byo-btns { display: flex; gap: 6px; }
+.byo-remember { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.byo-remember input { width: 15px; height: 15px; accent-color: var(--brand, #4f46e5); }
 .byo-note { margin: 10px 0 0; line-height: 1.6; }
 
 /* ── Progress & error ───────────────────────────────────── */

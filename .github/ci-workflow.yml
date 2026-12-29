@@ -1,0 +1,74 @@
+# CI 워크플로 템플릿 — 현재 GitHub App 연결에 workflows 권한이 없어 .github/workflows/ci.yml 로 직접 푸시하지 못했다.
+# 이 파일을 .github/workflows/ci.yml 로 복사(또는 이름 변경)해 커밋하면 CI가 활성화된다.
+# (GitHub 웹 UI: Add file → Create new file → 경로 .github/workflows/ci.yml → 이 내용 붙여넣기 → fix/security-review 브랜치에 커밋)
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: npm test (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run unit and integration tests (mock fetch/KV/AI)
+        run: npm test
+
+  gitleaks:
+    name: gitleaks (secret scan)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 개인 계정 레포는 GITLEAKS_LICENSE 없이 동작한다(조직 계정만 필요).
+
+  semgrep:
+    name: semgrep (local lightweight rules)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install semgrep
+        run: python -m pip install --quiet semgrep
+      - name: Scan with repository rules (no registry, metrics off)
+        run: semgrep scan --config .github/semgrep.yml --error --metrics=off --exclude node_modules .
+
+  osv-scanner:
+    name: osv-scanner (dependency vulnerabilities)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate package-lock.json for scanning
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Run OSV-Scanner
+        uses: google/osv-scanner-action/osv-scanner-action@v2.8.1
+        with:
+          scan-args: |-
+            --lockfile=package-lock.json
