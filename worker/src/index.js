@@ -343,6 +343,10 @@ function handleHealth(env) {
       openrouterDefaultModel: env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
       byoProvider: 'openrouter',
     },
+    storage: {
+      edgeCache: !!getEdgeCache(),
+      kv: !!(env.CACHE && typeof env.CACHE.get === 'function' && typeof env.CACHE.put === 'function'),
+    },
     limits: {
       maxResponseBytes: LIMITS.MAX_RESPONSE_BYTES,
       fetchTimeoutMs: LIMITS.FETCH_TIMEOUT_MS,
@@ -389,6 +393,12 @@ async function handleRender(body, request, env, origin, byok) {
   const lens = String((body && body.lens) || '').trim();
   let cartridge = null;
   if (lens === 'custom') {
+    // 사용자 커스텀 "내 말투"는 BYO OpenRouter 키 전용이다 — 전역 무료 Workers AI 예산을 건드리지 않는다.
+    // 검사 순서: ① BYO 키 유무(없으면 403 custom_requires_byo) → ② cartridge 형식(400 invalid_cartridge).
+    // 키 없는 custom 요청은 cartridge 형식과 무관하게 403이며, 키가 있으면 형식 오류는 400이다.
+    if (!byok) {
+      throw new GuardError('custom_requires_byo', '내 말투 AI 렌더는 OpenRouter BYO 키 전용입니다. 🔑 OpenRouter 키를 입력한 뒤 다시 시도해 주세요.', 403);
+    }
     // 사용자 커스텀 "내 말투" 카트리지 — 허용 필드·길이만 남겨 재검증하고 저장하지 않는다(요청 1회성)
     cartridge = CustomCart ? CustomCart.toCartridge(body && body.cartridge) : null;
     if (!cartridge) throw new GuardError('invalid_cartridge', '내 말투 카트리지 형식이 올바르지 않습니다. (이름 필수)', 400);

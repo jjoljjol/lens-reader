@@ -93,6 +93,8 @@
         </div>
       </div>
 
+      <p class="muted small hidden" id="shareNote" role="note"></p>
+
       <details class="byo" id="byoDetails">
         <summary>🔑 내 OpenRouter 키로 상위 모델 쓰기 <span class="muted small">(선택 · 기본은 페이지 메모리에만 보관, 창을 닫으면 삭제)</span></summary>
         <div class="byo-grid">
@@ -186,7 +188,7 @@
       <p>이 글은 원문의 구조화·요약이며, 표현은 AI가 카트리지에 맞춰 다시 쓴 것입니다. 원문이 본체이며, 복사·내려받기는 개인 열람용입니다. 공개 게시·재판매를 금지합니다.</p>
       <p class="muted small">무가입 · 광고/추적 스크립트 없음 · <code>noindex</code> · 수치·단위·조건·표지 보존까지만 보장(NLI 의미 대조는 v1.1)</p>
       <p class="muted small shortcuts-hint">⌨️ 단축키: <kbd>1</kbd>~<kbd>4</kbd> 렌즈 전환 · <kbd>5</kbd> 내 말투 · <kbd>D</kbd> 원문↔렌즈 나란히 비교 · <kbd>T</kbd> 테마 · <kbd>Esc</kbd> 패널 닫기</p>
-      <p class="muted small">저장 위치: OpenRouter 키(직접 저장한 경우만)·내 말투 카트리지·최근 본 글 메타데이터·테마 설정은 이 브라우저 localStorage에만 있고 서버로 저장되지 않습니다. Android 공유 시트에서 공유하면 URL/텍스트가 입력칸으로 들어옵니다.</p>
+      <p class="muted small">저장 위치: OpenRouter 키(직접 저장한 경우만)·내 말투 카트리지·최근 본 글 메타데이터·테마 설정은 이 브라우저 localStorage에만 있고 서버로 저장되지 않습니다. 직접 입력창에 붙여넣은 텍스트는 원격 AI를 호출하지 않으면 서버로 보내지 않습니다. 다만 Android 공유 시트로 공유하면 URL·텍스트가 <code>GET /?url=&amp;text=</code> 요청 주소에 실려 호스팅 엣지·액세스 로그에 닿을 수 있으니, 민감한 비공개 텍스트는 공유 시트 대신 직접 붙여넣어 주세요.</p>
       <div class="verify-status" id="verifyStatus">
         <div class="vs-row ok"><span class="vs-dot" aria-hidden="true"></span><span class="vs-text"><b>로컬·모의 환경 검증 완료</b> — Node 단위·통합 테스트(목 fetch/KV/AI) + Playwright E2E(dev-server 목 AI) 통과</span></div>
         <div class="vs-row pending"><span class="vs-dot" aria-hidden="true"></span><span class="vs-text"><b>실제 Cloudflare 런타임 미검증</b> — HTMLRewriter 추출 · Workers AI/OpenRouter 실호출 · DoH · KV는 배포 후 첫 E2E로 실측 예정. 커스텀 도메인 <code>reader.aicelllab.com</code> 연결은 2027-01-05 AdSense 재확인 이후로 보류(기본 테스트 배포는 <code>workers.dev</code>/<code>pages.dev</code>).</span></div>
@@ -200,7 +202,7 @@
         <h2 id="cartDialogTitle">내 말투 카트리지</h2>
         <button type="button" class="btn ghost small" id="cartClose" aria-label="닫기">✕</button>
       </div>
-      <p class="muted small cart-note">이 브라우저의 localStorage에만 저장합니다. 서버 계정·저장소에는 올리지 않고, 렌더 요청 때 선택한 규칙만 fact와 함께 1회성으로 전달됩니다.</p>
+      <p class="muted small cart-note">이 브라우저의 localStorage에만 저장합니다. 서버 계정·저장소에는 올리지 않고, 렌더 요청 때 선택한 규칙만 fact와 함께 1회성으로 전달됩니다. 샘플·붙여넣기 미리보기는 키 없이 무료로 동작하고, 원격 URL의 AI 렌더에 적용하려면 <b>OpenRouter BYO 키</b>가 필요합니다.</p>
       <input type="hidden" id="cartId">
       <div class="cart-grid">
         <label class="field"><span>이름 *</span><input id="cartName" maxlength="24" required placeholder="예: 주말 편집장"></label>

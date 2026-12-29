@@ -336,6 +336,7 @@
     blocked_domain: '옵트아웃된 도메인입니다',
     rate_limited: '요청이 너무 잦습니다',
     budget_exhausted: '오늘의 무료 AI 한도를 다 썼습니다',
+    custom_requires_byo: '내 말투 AI 렌더는 OpenRouter BYO 키 전용입니다',
     ai_unavailable: '무료 AI 경로가 연결되지 않았습니다',
     ai_error: 'AI 처리 중 문제가 있었습니다',
     invalid_key: 'OpenRouter 키를 확인해 주세요',
@@ -358,7 +359,7 @@
     if (code === 'offline') {
       actions.push('<button type="button" class="btn primary small" data-err-action="sample">📄 예시로 보기</button>');
       actions.push('<button type="button" class="btn ghost small" data-err-action="paste">📋 텍스트 붙여넣기</button>');
-    } else if (code === 'budget_exhausted' || code === 'ai_unavailable' || code === 'ai_rate_limited' || code === 'ai_credit' || code === 'invalid_key') {
+    } else if (code === 'budget_exhausted' || code === 'ai_unavailable' || code === 'ai_rate_limited' || code === 'ai_credit' || code === 'invalid_key' || code === 'custom_requires_byo') {
       actions.push('<button type="button" class="btn primary small" data-err-action="byo">🔑 OpenRouter 키 입력</button>');
       actions.push('<button type="button" class="btn ghost small" data-err-action="sample">📄 예시로 보기</button>');
     } else {
@@ -376,6 +377,36 @@
     var b = $('#errorBox');
     b.classList.add('hidden');
     b.innerHTML = '';
+  }
+
+  /* ── 내 말투(custom) AI 렌더 BYO 게이트 ──────────────────
+   * 원격 URL의 custom 렌즈 AI 렌더는 OpenRouter BYO 키 전용이다(전역 무료 예산 보호).
+   * 키가 없으면 서버 호출 전에 깔끔한 안내를 띄우고 BYO 키 입력란을 열어 포커스한다.
+   */
+  function hasByoKey() {
+    var el = $('#byoKey');
+    return !!(el && (el.value || '').trim());
+  }
+  function openByoPanel() {
+    var d = $('#byoDetails');
+    if (d) d.open = true;
+    if (d && d.scrollIntoView) d.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(function () { var k = $('#byoKey'); if (k && k.focus) k.focus(); }, 350);
+  }
+  function promptCustomRequiresByo() {
+    showError({
+      code: 'custom_requires_byo',
+      message: '내 말투 AI 렌더는 OpenRouter BYO 키 전용입니다. 🔑 OpenRouter 키를 입력한 뒤 다시 시도해 주세요.'
+    });
+    openByoPanel();
+  }
+
+  /* 공유 시트(GET ?url=&text=&title=)로 받은 요청 안내 — 호스팅 엣지·액세스 로그에 남을 수 있음 */
+  function showShareNotice() {
+    var el = $('#shareNote');
+    if (!el) return;
+    el.textContent = '📲 공유 시트로 전달된 URL·텍스트는 요청 주소(GET ?url=&text=&title=)에 실려 호스팅 엣지·액세스 로그에 남을 수 있습니다. 민감한 비공개 텍스트는 직접 입력창에 붙여넣어 주세요.';
+    el.classList.remove('hidden');
   }
 
   /* ── API 통신 ───────────────────────────────────────────── */
@@ -487,7 +518,7 @@
       var tabId = 'custom:' + def.id;
       var active = tabId === state.lens;
       tabs.push('<button type="button" role="tab" aria-selected="' + active + '" class="lens-tab lens-custom' + (active ? ' active' : '') +
-        '" data-lens="' + esc(tabId) + '" title="내 말투 · 단축키 5"' + (state.loading ? ' disabled' : '') + '>' +
+        '" data-lens="' + esc(tabId) + '" title="내 말투 · 단축키 5 (AI 렌더는 OpenRouter BYO 키 전용)"' + (state.loading ? ' disabled' : '') + '>' +
         '<span class="emoji" aria-hidden="true">' + esc(def.emoji || '✍️') + '</span>' + esc(def.name) + '</button>');
     });
     tabs.push('<button type="button" class="lens-tab lens-add" data-cart-edit="new" title="내 말투 카트리지 만들기">＋ 내 말투</button>');
@@ -686,7 +717,7 @@
     var note;
     if (state.engine === 'sample') {
       note = isCustomLens(state.lens)
-        ? '내장 샘플: Special Column #40의 fact.json을 그대로 쓰고, 내 말투 카트리지는 사전 원고가 없어 로컬 규칙 렌더로 미리보기합니다. AI 서버가 연결되면 실제 AI 렌더로 적용됩니다.'
+        ? '내장 샘플: Special Column #40의 fact.json을 그대로 쓰고, 내 말투 카트리지는 사전 원고가 없어 로컬 규칙 렌더로 미리보기합니다. AI 서버가 연결되고 OpenRouter BYO 키가 있으면 실제 AI 렌더로 적용됩니다.'
         : '내장 샘플: Special Column #40의 fact.json(10 claims)과 렌즈별 사전 작성 원고를 그대로 불러왔습니다. 원문은 GitHub 이슈이며, 수치·조건은 fact.json에서만 옵니다.';
     } else if (state.engine === 'paste') {
       note = '로컬 규칙 기반 체험 렌더입니다. AI가 다시 쓴 글이 아니라 붙여넣은 글에서 수치가 든 문장을 뽑아 카트리지 순서로 배열했고, Fact-Lock은 그대로 동작합니다.';
@@ -745,6 +776,13 @@
       return;
     }
     if (state.loading) return;
+    var lens = state.lens;
+    if (isCustomLens(lens) && !hasByoKey() && CARTS[0]) {
+      // 원격 URL의 내 말투 AI 렌더는 BYO 전용 → 키가 없으면 기본 렌즈로 읽고 안내한다
+      lens = CARTS[0].id;
+      state.lens = lens;
+      toast('내 말투 AI 렌더는 OpenRouter BYO 키 전용이라 기본 렌즈로 읽었습니다');
+    }
     state.loading = true;
     state.engine = 'ai';
     state.meta = null;
@@ -757,7 +795,6 @@
       state.renderings = {};
       state.meta = { fact: factRes.meta || {} };
       showProgress('render');
-      var lens = state.lens;
       var renderRes = await apiPost('/api/render', { fact: state.fact, lens: lens, source: pickSource(state.source) }, 60000);
       state.renderings[lens] = renderRes.rendering;
       state.meta.render = renderRes.meta || {};
@@ -779,6 +816,13 @@
   async function setLens(id) {
     if (!state.fact || state.loading) return;
     if (id === state.lens && state.renderings[id]) return;
+    if (state.engine === 'ai' && state.online && isCustomLens(id) && !hasByoKey()) {
+      // 원격 URL(서버 AI 렌더)에서 BYO 키 없이 custom을 누른 경우 → 서버 호출 없이 안내 + 키 입력란 포커스
+      renderLensTabs();
+      promptCustomRequiresByo();
+      return;
+    }
+    var prevLens = state.lens;
     state.lens = id;
     renderLensTabs();
     if (state.renderings[id]) { renderAll(); touchHistoryLens(); return; }
@@ -791,7 +835,7 @@
       try {
         var body = { fact: state.fact, lens: id, source: pickSource(state.source) };
         if (isCustomLens(id)) {
-          // 내 말투: 카트리지 정의는 localStorage에만 있고, 이 요청 1회성으로만 전달된다
+          // 내 말투: 카트리지 정의는 localStorage에만 있고, 이 요청 1회성으로만 전달된다 (BYO 키 필수)
           body.lens = 'custom';
           body.cartridge = currentCart();
         }
@@ -806,7 +850,12 @@
       } catch (err) {
         state.loading = false;
         hideProgress();
-        showError(err);
+        if (err && err.code === 'custom_requires_byo') {
+          state.lens = prevLens;
+          promptCustomRequiresByo();
+        } else {
+          showError(err);
+        }
         renderAll();
       }
       return;
@@ -1496,9 +1545,7 @@
         ta.focus();
       } else if (act === 'byo') {
         clearError();
-        $('#byoDetails').open = true;
-        $('#byoDetails').scrollIntoView({ behavior: 'smooth', block: 'center' });
-        setTimeout(function () { $('#byoKey').focus(); }, 350);
+        openByoPanel();
       }
     });
     $('#byoSave').addEventListener('click', saveByo);
@@ -1514,6 +1561,7 @@
   function handleShareQuery(params) {
     if (!ShareCore || !ShareCore.parseShareQuery) return;
     var share = ShareCore.parseShareQuery(location.search);
+    if (share.kind !== 'none') showShareNotice();
     if (share.kind === 'url') {
       $('#urlInput').value = share.url;
       cleanShareUrl();
