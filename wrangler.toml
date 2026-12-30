@@ -39,8 +39,8 @@ ALLOWED_ORIGINS = ""
 ALLOW_LOCAL_ORIGINS = "false"
 # 일일 Workers AI 예산 상한 (Neurons 추정치). 초과 시 무료 경로를 닫고 BYO 키를 안내한다.
 DAILY_NEURON_BUDGET = "8000"
-# AI 호출 1회당 추정 Neurons (모델·프롬프트 길이에 따라 다름 — 1주차 실측으로 교체)
-NEURONS_PER_CALL = "45"
+# AI 호출 1회당 추정 Neurons (2026-12-30 실측: gpt-oss-20b reasoning_effort=low 렌더 약 70 — fact 호출은 프롬프트가 길어 더 큼, 1주차 실측으로 교체)
+NEURONS_PER_CALL = "70"
 # IP별 분당 요청 상한
 RATE_LIMIT_PER_MIN = "6"
 # 도메인 옵트아웃 블록리스트 (쉼표 구분, 하위 도메인 포함). 예: "example.com, news.example.org"
@@ -60,6 +60,6 @@ binding = "AI"
 [[kv_namespaces]]
 binding = "CACHE"
 # 배포 전 필수: `npx wrangler kv namespace create CACHE` 출력의 32자리 id로 교체한다(플레이스홀더 상태면 preflight·배포가 막힘).
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "d30e927454c54cfd8fcff2214a9bf4b1"
 # preview_id는 `wrangler dev --remote`에서만 쓰는 선택 항목이라 기본은 비워 둔다(필요 시 같은 KV의 preview id로 채움).
 # preview_id = "REPLACE_WITH_KV_PREVIEW_ID"

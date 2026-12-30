@@ -54,12 +54,14 @@ export function isOriginAllowed(origin, env) {
   return false;
 }
 
-function corsHeaders(origin, env) {
-  if (!origin || !isOriginAllowed(origin, env)) return {};
+function corsHeaders(origin, env, selfOrigin = false) {
+  // 같은 오리진(자체 정적 페이지)도 ACAO를 echo한다 — preflight/응답 헤더 일관성.
+  // 허용 목록(ALLOWED_ORIGINS·로컬) 밖의 교차 오리진에는 여전히 붙이지 않는다.
+  if (!origin || (!selfOrigin && !isOriginAllowed(origin, env))) return {};
   return { 'access-control-allow-origin': origin, 'vary': 'Origin' };
 }
 
-function jsonResponse(data, status, origin, env, extra = {}) {
+function jsonResponse(data, status, origin, env, extra = {}, selfOrigin = false) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
@@ -68,7 +70,7 @@ function jsonResponse(data, status, origin, env, extra = {}) {
       'x-content-type-options': 'nosniff',
       'x-robots-tag': 'noindex, nofollow',
       'referrer-policy': 'no-referrer',
-      ...corsHeaders(origin, env),
+      ...corsHeaders(origin, env, selfOrigin),
       ...extra,
     },
   });
@@ -368,12 +370,12 @@ async function handleExtract(body, env) {
   return { source: collected.source, meta: { version: VERSION } };
 }
 
-async function handleFact(body, request, env, origin, byok) {
+async function handleFact(body, request, env, origin, byok, selfOrigin = false) {
   const url = validateUrl(body && body.url).toString();
   const cacheKey = 'fact:' + (await sha256Hex(url));
   const cached = await getCachedJson(env, cacheKey);
   if (cached && cached.fact && cached.source) {
-    return jsonResponse({ source: cached.source, fact: cached.fact, meta: { cached: true, mode: 'cache', version: VERSION } }, 200, origin, env);
+    return jsonResponse({ source: cached.source, fact: cached.fact, meta: { cached: true, mode: 'cache', version: VERSION } }, 200, origin, env, {}, selfOrigin);
   }
 
   const ensureBudget = makeBudgetEnsurer(env, !!byok);
@@ -386,10 +388,10 @@ async function handleFact(body, request, env, origin, byok) {
     source: collected.source,
     fact: out.fact,
     meta: { cached: false, mode: out.mode, model: out.model, droppedCount: (out.dropped || []).length, version: VERSION },
-  }, 200, origin, env, quotaHeaders(ensureBudget));
+  }, 200, origin, env, quotaHeaders(ensureBudget), selfOrigin);
 }
 
-async function handleRender(body, request, env, origin, byok) {
+async function handleRender(body, request, env, origin, byok, selfOrigin = false) {
   const lens = String((body && body.lens) || '').trim();
   let cartridge = null;
   if (lens === 'custom') {
@@ -417,7 +419,7 @@ async function handleRender(body, request, env, origin, byok) {
   const cacheKey = 'render:' + (await sha256Hex(cartKey + '|' + factJson));
   const cached = await getCachedJson(env, cacheKey);
   if (cached && typeof cached.rendering === 'string') {
-    return jsonResponse({ rendering: cached.rendering, analysis: cached.analysis, lens, meta: { cached: true, mode: 'cache', version: VERSION } }, 200, origin, env);
+    return jsonResponse({ rendering: cached.rendering, analysis: cached.analysis, lens, meta: { cached: true, mode: 'cache', version: VERSION } }, 200, origin, env, {}, selfOrigin);
   }
 
   const ensureBudget = makeBudgetEnsurer(env, !!byok);
@@ -429,7 +431,7 @@ async function handleRender(body, request, env, origin, byok) {
     analysis: out.analysis,
     lens,
     meta: { cached: false, mode: out.mode, model: out.model, retried: out.retried, gate: out.gate, note: out.note, calls: out.calls, version: VERSION },
-  }, 200, origin, env, quotaHeaders(ensureBudget));
+  }, 200, origin, env, quotaHeaders(ensureBudget), selfOrigin);
 }
 
 /* ── API 라우터 ─────────────────────────────────────────── */
@@ -444,12 +446,12 @@ async function handleApi(request, env, url) {
 
   if (request.method === 'OPTIONS') {
     if (!originAllowed) {
-      return jsonResponse({ error: 'forbidden_origin', message: '허용되지 않은 출처입니다.' }, 403, origin, env);
+      return jsonResponse({ error: 'forbidden_origin', message: '허용되지 않은 출처입니다.' }, 403, origin, env, {}, selfOrigin);
     }
     return new Response(null, {
       status: 204,
       headers: {
-        ...corsHeaders(origin, env),
+        ...corsHeaders(origin, env, selfOrigin),
         'access-control-allow-methods': 'GET, POST, OPTIONS',
         'access-control-allow-headers': 'content-type, x-openrouter-key',
         'access-control-max-age': '600',
@@ -460,50 +462,51 @@ async function handleApi(request, env, url) {
 
   if (path === '/api/health') {
     if (origin && !originAllowed) {
-      return jsonResponse({ error: 'forbidden_origin', message: '허용되지 않은 출처입니다.' }, 403, origin, env);
+      return jsonResponse({ error: 'forbidden_origin', message: '허용되지 않은 출처입니다.' }, 403, origin, env, {}, selfOrigin);
     }
-    if (request.method !== 'GET') return jsonResponse({ error: 'method_not_allowed', message: 'GET만 허용합니다.' }, 405, origin, env);
-    return jsonResponse(handleHealth(env), 200, origin, env);
+    if (request.method !== 'GET') return jsonResponse({ error: 'method_not_allowed', message: 'GET만 허용합니다.' }, 405, origin, env, {}, selfOrigin);
+    return jsonResponse(handleHealth(env), 200, origin, env, {}, selfOrigin);
   }
 
   if (path !== '/api/extract' && path !== '/api/fact' && path !== '/api/render') {
-    return jsonResponse({ error: 'not_found', message: '없는 API 경로입니다.' }, 404, origin, env);
+    return jsonResponse({ error: 'not_found', message: '없는 API 경로입니다.' }, 404, origin, env, {}, selfOrigin);
   }
   if (!originAllowed) {
-    return jsonResponse({ error: 'forbidden_origin', message: '허용되지 않은 출처입니다. 이 페이지를 통해 호출해 주세요.' }, 403, origin, env);
+    return jsonResponse({ error: 'forbidden_origin', message: '허용되지 않은 출처입니다. 이 페이지를 통해 호출해 주세요.' }, 403, origin, env, {}, selfOrigin);
   }
-  if (request.method !== 'POST') return jsonResponse({ error: 'method_not_allowed', message: 'POST만 허용합니다.' }, 405, origin, env);
+  if (request.method !== 'POST') return jsonResponse({ error: 'method_not_allowed', message: 'POST만 허용합니다.' }, 405, origin, env, {}, selfOrigin);
 
   await enforceRateLimit(request, env);
 
   if (path === '/api/extract') {
     const body = await readJsonBody(request, 8192);
     const out = await handleExtract(body, env);
-    return jsonResponse(out, 200, origin, env);
+    return jsonResponse(out, 200, origin, env, {}, selfOrigin);
   }
   if (path === '/api/fact') {
     const body = await readJsonBody(request, 8192);
     const byok = getByo(request, body, env);
-    return handleFact(body, request, env, origin, byok);
+    return handleFact(body, request, env, origin, byok, selfOrigin);
   }
   // /api/render
   const body = await readJsonBody(request, 65536);
   const byok = getByo(request, body, env);
-  return handleRender(body, request, env, origin, byok);
+  return handleRender(body, request, env, origin, byok, selfOrigin);
 }
 
-function errorResponse(err, origin, env) {
+function errorResponse(err, origin, env, selfOrigin = false) {
   if (err instanceof GuardError) {
-    return jsonResponse({ error: err.code, message: err.message }, err.status || 400, origin, env);
+    return jsonResponse({ error: err.code, message: err.message }, err.status || 400, origin, env, {}, selfOrigin);
   }
   // 내부 오류는 상세를 노출하지 않는다 (키·URL·스택 로그 금지)
-  return jsonResponse({ error: 'internal_error', message: '서버 내부 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' }, 500, origin, env);
+  return jsonResponse({ error: 'internal_error', message: '서버 내부 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' }, 500, origin, env, {}, selfOrigin);
 }
 
 export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
     const origin = request.headers.get('origin');
+    const selfOrigin = !!origin && origin === url.origin;
     try {
       if (url.pathname.startsWith('/api/')) {
         return await handleApi(request, env, url);
@@ -512,9 +515,9 @@ export default {
         const res = await env.ASSETS.fetch(request);
         return withStaticHeaders(res);
       }
-      return jsonResponse({ ok: false, error: 'not_found', message: '정적 자산이 연결되지 않았습니다.' }, 404, origin, env);
+      return jsonResponse({ ok: false, error: 'not_found', message: '정적 자산이 연결되지 않았습니다.' }, 404, origin, env, {}, selfOrigin);
     } catch (err) {
-      return errorResponse(err, origin, env);
+      return errorResponse(err, origin, env, selfOrigin);
     }
   },
 };
