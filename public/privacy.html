@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="AIorSI URL Lens Reader(Lens Reader Android 앱·웹/PWA) 개인정보 처리방침">
+  <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)">
+  <title>개인정보 처리방침 — URL Lens Reader · AIorSI</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --brand: #4f46e5;
+      --brand-ink: #4338ca;
+      --brand-soft: #eef2ff;
+      --code-bg: #eef2ff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1220;
+        --card: #111a2e;
+        --ink: #e5e7eb;
+        --ink-2: #cbd5e1;
+        --muted: #94a3b8;
+        --line: #22304a;
+        --brand: #818cf8;
+        --brand-ink: #a5b4fc;
+        --brand-soft: #1e2547;
+        --code-bg: #1e2547;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", Roboto, Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.7;
+    }
+    a { color: var(--brand-ink); text-underline-offset: 2px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: .88em;
+      background: var(--code-bg);
+      color: var(--brand-ink);
+      padding: 1px 6px;
+      border-radius: 6px;
+      overflow-wrap: anywhere;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 20px 20px 0;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 800;
+    }
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: var(--brand);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .brand-app { color: var(--muted); font-weight: 600; }
+    .back {
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      padding: 8px 14px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--card);
+    }
+    main {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 20px 20px 56px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 32px 30px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 10px 30px rgba(15, 23, 42, .05);
+    }
+    h1 {
+      margin: 8px 0 6px;
+      font-size: 28px;
+      line-height: 1.3;
+      letter-spacing: -.02em;
+    }
+    .meta {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .summary {
+      margin: 0 0 8px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--brand-soft);
+      color: var(--ink-2);
+      font-size: 15px;
+    }
+    h2 {
+      margin: 30px 0 8px;
+      padding-top: 4px;
+      font-size: 19px;
+      line-height: 1.4;
+      letter-spacing: -.01em;
+    }
+    h2:first-of-type { margin-top: 20px; }
+    p { margin: 8px 0; color: var(--ink-2); }
+    ul { margin: 8px 0; padding-left: 22px; color: var(--ink-2); }
+    li { margin: 4px 0; }
+    .note { font-size: 14px; color: var(--muted); }
+    footer {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 0 20px 40px;
+      color: var(--muted);
+      font-size: 13px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: space-between;
+    }
+    footer a { color: var(--muted); }
+    @media (max-width: 600px) {
+      .card { padding: 22px 18px; border-radius: 14px; }
+      h1 { font-size: 24px; }
+      h2 { font-size: 18px; }
+      body { font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="AIorSI URL Lens Reader 홈">
+      <span class="brand-mark" aria-hidden="true">AI</span>
+      <span>AIorSI</span>
+      <span class="brand-app">/ URL Lens Reader</span>
+    </a>
+    <a class="back" href="./">← 앱으로 돌아가기</a>
+  </header>
+
+  <main>
+    <article class="card">
+      <h1>개인정보 처리방침</h1>
+      <p class="meta">
+        시행일: 2026년 12월 30일 · URL Lens Reader (Android 앱 이름 <strong>Lens Reader</strong> · 패키지 <code>com.aiorsi.lensreader</code> · 웹/PWA <code>https://url-lens-reader.jbpark1121.workers.dev</code>)
+      </p>
+      <p class="summary">
+        요약: 회원가입·로그인이 없고, 광고·분석·추적 도구가 없습니다. 원문 본문은 저장하지 않으며, API 키는 서버에 저장하지 않습니다.
+      </p>
+
+      <h2>1. 적용 범위와 운영자</h2>
+      <p>
+        이 방침은 <strong>AIorSI</strong>가 제공하는 <strong>URL Lens Reader</strong>(Android 앱 이름 Lens Reader · 패키지 <code>com.aiorsi.lensreader</code> · 웹/PWA <code>https://url-lens-reader.jbpark1121.workers.dev</code>)의 Android 앱과 웹 앱(PWA)에 적용됩니다. 운영자와 개인정보 보호 책임자는 AIorSI입니다. 이 방침은 앱과 웹에서 처리하는 정보의 종류, 목적, 보관 기간, 문의 방법을 안내합니다.
+      </p>
+
+      <h2>2. 수집하지 않는 정보</h2>
+      <p>
+        회원가입과 로그인이 없고, 비밀번호를 받지 않습니다. 이름·이메일 주소·전화번호·주소·주민등록번호·결제 정보를 받지 않습니다. 연락처, 위치, 사진, 오디오, 기기 식별자, 광고 ID도 수집하지 않습니다.
+      </p>
+      <p>
+        광고·분석·추적 도구(광고 SDK·분석 스크립트·추적 쿠키)를 넣지 않았고, 개인정보를 판매하거나 광고 목적으로 제3자에게 제공하지 않습니다. 앱은 외부 폰트·CDN·스크립트를 불러오지 않으며, Android 앱은 네트워크 통신에 필요한 <code>INTERNET</code> 권한 하나만 사용하고 기기 클라우드 백업을 꺼 둡니다(<code>allowBackup="false"</code>).
+      </p>
+
+      <h2>3. 서비스 이용 시 처리되는 정보</h2>
+      <p>
+        <strong>URL 분석</strong> — 이용자가 입력하거나 공유한 URL과 응답 시각 같은 요청 정보가 분석을 위해 HTTPS로 이 서비스의 서버(Cloudflare Workers, <code>https://url-lens-reader.jbpark1121.workers.dev</code>)에 전송됩니다. 서버는 그 URL의 공개 페이지를 읽어(robots.txt·<code>noai</code> 존중, 사설·내부 주소 차단) 본문에서 수치·단위·조건을 <code>fact.json</code>으로 정리하고, 서버가 원문과 대조해 검증합니다. <strong>원문 HTML과 본문 텍스트는 그 요청을 처리하는 메모리에서만 쓰고 응답·캐시·데이터베이스에 저장하지 않습니다.</strong>
+      </p>
+      <p>
+        원문 메타데이터(제목·URL·도메인·작성자·발행일·본문 140자 미리보기 등), 구조화된 <code>fact.json</code>, 렌즈 렌더 결과는 URL·내용의 해시값을 키로 최대 24시간 동안 Cloudflare 캐시(Cache API, 지원하지 않는 환경에서는 KV)에 임시 보관된 뒤 사라지며, 계정·기기 식별자와 연결되지 않습니다.
+      </p>
+      <p>
+        <strong>직접 붙여넣은 텍스트</strong> — 붙여넣기 모드는 원격 AI를 호출하지 않고 브라우저 안에서만 규칙 기반으로 처리하며 서버로 전송하지 않습니다. 직접 입력창에 붙여넣은 텍스트는 원격 AI(URL 분석)를 사용하지 않으면 서버로 보내지 않습니다.
+      </p>
+      <p>
+        <strong>요청 제한</strong> — 과도한 요청을 막기 위해 IP 주소를 SHA-256으로 해시한 값(앞 16자리)으로 분당 요청 횟수(기본 6회)를 세고, 무료 AI 일일 예산 카운터(호출 횟수)를 날짜별로 기록합니다. 원본 IP 주소나 개인 프로필은 데이터베이스에 저장하지 않습니다. 다만 Cloudflare 같은 호스팅 사업자의 표준 접속 기록(IP 주소·시각·요청 경로·쿼리)은 남을 수 있습니다.
+      </p>
+
+      <h2>4. AI 처리와 API 키(BYO)</h2>
+      <p>
+        <strong>기본(무료) AI</strong> — 무료 경로는 Cloudflare Workers AI 모델(기본 <code>@cf/openai/gpt-oss-20b</code>)로 <code>fact.json</code> 추출과 렌즈 렌더를 수행하며, 전송된 원문 텍스트는 이 AI 처리에만 쓰입니다. 무료 경로는 <strong>전체 사용자 합산 일일 공용 한도(약 114회/일 추정 — 기본 8,000 Neurons를 호출당 약 70 Neurons로 나눈 값, 운영 설정에 따라 달라질 수 있음)</strong>로 제한되며, 한도를 다 쓰면 429와 함께 내 키(BYO) 설정 또는 다음 날 다시 시도 안내가 나옵니다. 한도는 매일 초기화됩니다.
+      </p>
+      <p>
+        <strong>내 키(BYO) — 보관</strong> — API 키 설정은 선택입니다. 키는 기본적으로 <strong>페이지 메모리에만</strong> 보관되어 창을 닫거나 새로고침하면 삭제됩니다. 이용자가 &lsquo;이 기기에 기억하기&rsquo;를 체크해 저장한 경우에만 이 브라우저의 <code>localStorage</code>(<code>urlLens.byo</code>)에 보관됩니다. 서버는 키를 그 요청을 처리하는 데 한 번만 쓰고 데이터베이스·로그·오류 기록에 저장하지 않으며 응답에도 돌려주지 않습니다. 키를 지우면 기기에 저장된 값도 함께 삭제되고, 이후 요청은 다시 무료 경로로 돌아갑니다.
+      </p>
+      <p>
+        <strong>OpenRouter</strong> — 제공자로 OpenRouter를 고르면 키는 요청 헤더 <code>X-OpenRouter-Key</code>로 서버를 거쳐 OpenRouter에 일회성으로 전달되며, AI 처리는 OpenRouter와 이용자가 고른 모델의 약관·개인정보 처리방침을 따릅니다.
+      </p>
+      <p>
+        <strong>커스텀 엔드포인트(OpenAI 호환)</strong> — 이용자가 직접 지정한 OpenAI 호환 엔드포인트를 고르면 서버는 <code>https</code> 443 포트의 공개 주소만 허용하고, 로컬·사설·내부 IP와 메타데이터 주소, DNS 재바인딩(DNS가 공인 IP 대신 내부 IP를 가리키는 경우)을 차단한 뒤 그 요청을 한 번만 전달합니다(SSRF 가드).
+      </p>
+      <p>
+        &lsquo;내 말투&rsquo; AI 렌더(이용자가 직접 만든 렌즈)는 내 키(BYO)가 있을 때만 동작합니다. 무료 한도와 무관하게 BYO 요청은 이용자 본인의 OpenRouter·엔드포인트 한도를 사용합니다.
+      </p>
+
+      <h2>5. 기기에 남는 정보(localStorage)</h2>
+      <p>아래 정보는 이 브라우저(또는 Android 앱의 WebView 저장소)에만 남고 서버에 저장되지 않습니다.</p>
+      <ul>
+        <li><code>urlLens.byo</code> — 내 키(BYO)의 키·모델·제공자·엔드포인트 주소(&lsquo;이 기기에 기억하기&rsquo;를 체크한 경우만)</li>
+        <li><code>urlLens.customCarts</code> — &lsquo;내 말투&rsquo; 카트리지(렌즈 정의). 렌더 요청 때 BYO 키가 있을 때만 요청 1회성으로 서버에 전달되고 저장되지 않습니다.</li>
+        <li><code>urlLens.history</code> — 최근 본 글 기록 최대 12개(제목·URL·렌즈·시각·종류 같은 메타데이터만. 원문 본문, 붙여넣은 텍스트, <code>fact.json</code>, 렌더 원고는 저장하지 않습니다)</li>
+        <li><code>urlLens.theme</code> — 화면 테마 선택</li>
+        <li>서비스 워커 캐시 — 같은 오리진의 정적 앱 셸 파일만 캐시하며 <code>/api/*</code> 응답과 원문은 캐시하지 않습니다</li>
+      </ul>
+      <p>
+        Android 앱은 APK에 번들된 로컬 화면을 쓰며 클라우드 백업이 꺼져 있습니다(<code>allowBackup="false"</code>). 앱 데이터를 지우거나 앱을 삭제하거나 브라우저 저장소를 지우면 위 값이 모두 사라집니다.
+      </p>
+
+      <h2>6. 서비스별 추가 안내 — 공유 시트로 받은 정보</h2>
+      <p>
+        <strong>Android 앱(OS 공유 시트, <code>ACTION_SEND</code>)</strong> — 다른 앱에서 텍스트·링크를 공유해 Lens Reader를 고르면, 앱은 공유된 텍스트와 제목을 앱 안에 번들된 로컬 주소(<code>https://localhost/?text=…&amp;title=…</code>)로만 전달합니다. 이 단계에서는 외부 네트워크로 나가지 않고 외부 URL을 불러오지도 않으며, <strong>공유한 텍스트가 Cloudflare 엣지·접근 로그에 남지 않습니다.</strong> 이용자가 분석을 진행하면 그때 해당 URL만 API로 전송됩니다.
+      </p>
+      <p>
+        <strong>웹/PWA 공유 시트(<code>GET /?url=&amp;text=&amp;title=</code>)</strong> — 웹 앱의 공유 대상(Web Share Target)은 브라우저가 <code>https://url-lens-reader.jbpark1121.workers.dev/?url=…&amp;text=…&amp;title=…</code>로 이동하는 방식입니다. 그래서 공유한 URL·텍스트가 <strong>요청 주소(GET 쿼리)에 실려 Cloudflare 엣지·접근 로그에 남을 수 있습니다.</strong> 앱은 값을 읽은 뒤 주소창에서 쿼리를 지웁니다. 민감한 비공개 텍스트는 공유 시트 대신 직접 입력창에 붙여넣어 주세요.
+      </p>
+      <p>
+        공유된 텍스트가 URL을 포함하지 않으면 붙여넣기 모드로 들어가며, 120자 이상일 때 위 <code>3.</code>항의 로컬 처리(서버 전송 없음)를 거칩니다.
+      </p>
+
+      <h2>7. 외부 서비스와 처리 위탁</h2>
+      <p>서비스 제공을 위해 아래 사업자의 인프라와 기능을 이용합니다. 개인정보를 판매하거나 광고 목적으로 제공하지 않습니다.</p>
+      <ul>
+        <li><strong>Cloudflare</strong> — Workers·Static Assets 호스팅, Workers AI 처리, Cache API/KV 임시 캐시 및 요청 한도 카운터</li>
+        <li><strong>OpenRouter</strong> — 이용자가 내 키(BYO)로 OpenRouter를 고른 경우에만</li>
+        <li><strong>이용자가 지정한 커스텀 AI 엔드포인트</strong> — 그 경우에만</li>
+        <li><strong>GitHub</strong> — 공개 저장소·이슈(문의)</li>
+        <li><strong>메일 서비스</strong> — 문의 이메일 송수신</li>
+      </ul>
+
+      <h2>8. 보관 기간과 삭제</h2>
+      <p>
+        브라우저·기기에 남는 값은 이용자가 저장소를 지우거나 앱 데이터를 삭제할 때까지 남습니다. 서버는 계정을 두지 않으므로 삭제할 계정 데이터가 없고, 원문 본문·HTML·붙여넣은 텍스트는 요청 처리 후 저장하지 않습니다. <code>fact.json</code>·원문 메타데이터·렌즈 렌더 결과 캐시는 최대 24시간, 요청 한도 카운터는 분 단위(약 2분), 일일 예산 카운터는 날짜가 바뀌면 초기화됩니다. 삭제·열람 요청은 아래 문의처로 알려 주세요. 확인 후 처리합니다.
+      </p>
+
+      <h2>9. 이용자의 권리와 문의처</h2>
+      <p>
+        이용자는 이 방침에 따른 정보 처리에 관해 설명을 요구하거나 열람·정정·삭제를 요청할 수 있습니다. 기기에 남은 값은 앱이나 브라우저에서 직접 지울 수 있습니다.
+      </p>
+      <p>
+        운영자: <strong>AIorSI</strong><br>
+        개인정보 보호 책임자: AIorSI 운영자<br>
+        이메일: <a href="mailto:jbpark1121@gmail.com">jbpark1121@gmail.com</a><br>
+        공개 이슈: <a href="https://github.com/jjoljjol/lens-reader/issues" target="_blank" rel="noopener noreferrer">github.com/jjoljjol/lens-reader/issues</a>
+      </p>
+      <p>
+        주민등록번호·비밀번호·금융정보처럼 민감한 개인정보는 메일이나 이슈에 적지 말고, 확인이 필요한 범위만 적어 주세요. 답장을 받을 분만 회신용 이메일 주소를 남기면 되고, 그 주소는 문의 대응에만 씁니다.
+      </p>
+      <p>
+        지금은 사업자 등록 전 단계라 사업자명·등록번호·주소는 적지 않습니다. 계정·기기 동기화 기능을 붙이는 시점에 사업자 등록과 함께 이 항목을 채웁니다.
+      </p>
+
+      <h2>10. 방침 변경</h2>
+      <p>
+        기능과 처리 방식이 바뀌면 이 페이지에 개정 내용과 시행일을 올립니다. 중요한 변경은 시행 전에 이 페이지와 앱 안내로 알립니다.
+      </p>
+
+      <h2 id="english-summary">11. Privacy Policy Summary (English)</h2>
+      <p>
+        This policy applies to the URL Lens Reader web app / PWA (<code>https://url-lens-reader.jbpark1121.workers.dev</code>) and its Android app, listed as <strong>Lens Reader</strong> (package <code>com.aiorsi.lensreader</code>), operated by <strong>AIorSI</strong>. Effective date: December 30, 2026.
+      </p>
+      <ul>
+        <li>
+          <strong>No account, no tracking.</strong> There is no sign-up, login or password. We do not collect names, email addresses (except when you contact us), phone numbers, addresses, national ID numbers, payment data, contacts, location, photos, audio, device identifiers or advertising IDs. There are no ads, analytics or tracking SDKs, and we do not sell personal data.
+        </li>
+        <li>
+          <strong>URL analysis.</strong> A URL you enter or share and request information such as time are sent over HTTPS to our server (Cloudflare Workers). The server fetches the public page, extracts numbers, units and conditions into a structured <code>fact.json</code>, and verifies it against the source. The fetched HTML and article text are used only in memory for that request and are never returned or stored. Source metadata (title, URL, site, byline, date, a 140-character excerpt), the structured <code>fact.json</code> and the lens rendering are cached in Cloudflare&rsquo;s cache for at most 24 hours under a hash key, unlinked to any account or device identifier.
+        </li>
+        <li>
+          <strong>Pasted text.</strong> Text you paste in paste mode is processed locally in your browser by rule-based logic (no remote AI) and is not sent to the server. Text pasted into the input box is not sent to the server unless you run a remote-AI URL analysis.
+        </li>
+        <li>
+          <strong>Free AI limits.</strong> The free path uses Cloudflare Workers AI (default <code>@cf/openai/gpt-oss-20b</code>). It is limited to a shared global daily budget of about 114 conversions per day (estimated from 8,000 Neurons at about 70 Neurons per call; the operator may adjust it). When the budget is exhausted, requests receive a 429 response with guidance to set a BYO key or try again the next day. Rate limiting counts requests per minute (default 6) using a SHA-256 hash of the IP address and keeps a daily call counter; raw IP addresses are not stored in our database, though Cloudflare&rsquo;s standard access logs may contain IP addresses, times, request paths and query strings.
+        </li>
+        <li>
+          <strong>BYO API keys.</strong> API key setup is optional. By default a key stays only in page memory and is cleared when the window closes or the page reloads. It is kept in this browser&rsquo;s <code>localStorage</code> (<code>urlLens.byo</code>) only if you tick &ldquo;remember on this device&rdquo;. The server uses the key once for that request and does not store it in its database, logs or error records, nor echo it back. With OpenRouter the key is relayed once in the <code>X-OpenRouter-Key</code> header. With a custom OpenAI-compatible endpoint, only public HTTPS endpoints on port 443 are allowed; loopback, private, internal and metadata IP addresses and DNS rebinding are blocked (SSRF guard).
+        </li>
+        <li>
+          <strong>Data kept on your device.</strong> <code>urlLens.byo</code> (BYO key, only if remembered), <code>urlLens.customCarts</code> (your custom lens definitions), <code>urlLens.history</code> (up to 12 recent items: title, URL, lens, time and kind only — no article text, pasted text, <code>fact.json</code> or rendering), <code>urlLens.theme</code>, and a service-worker cache of same-origin app-shell files only (never <code>/api/*</code>). The Android app bundles its UI locally and disables cloud backup (<code>allowBackup="false"</code>). Clearing app data, browser storage or uninstalling the app removes these values.
+        </li>
+        <li>
+          <strong>Share sheet.</strong> In the Android app, text shared through the OS share sheet (<code>ACTION_SEND</code>) is passed only to the app&rsquo;s local bundled origin (<code>https://localhost/?text=…&amp;title=…</code>); it does not leave the device at this step and does not reach Cloudflare edge logs. In the web/PWA share target, the browser navigates to <code>GET /?url=&amp;text=&amp;title=</code>, so shared URLs or text can appear in Cloudflare edge/access logs as the request URL; the app removes the query from the address bar after reading it. For sensitive private text, paste it directly instead.
+        </li>
+        <li>
+          <strong>Third parties / processors.</strong> Cloudflare (hosting, Workers AI, cache/KV counters), OpenRouter or a custom AI endpoint you configure (only when you enable BYO), GitHub (public issues for contact), and email services for correspondence.
+        </li>
+        <li>
+          <strong>Retention and your rights.</strong> Device data remains until you delete it. The server has no account to delete; fetched article text and pasted text are not stored. Cached <code>fact.json</code>, metadata and renderings expire within 24 hours; rate-limit counters expire within minutes; daily budget counters reset daily. You may request access, correction or deletion at the contact below.
+        </li>
+        <li>
+          <strong>Contact.</strong> Operator and data protection contact: AIorSI — <a href="mailto:jbpark1121@gmail.com">jbpark1121@gmail.com</a> — or the public issue tracker: <a href="https://github.com/jjoljjol/lens-reader/issues" target="_blank" rel="noopener noreferrer">github.com/jjoljjol/lens-reader/issues</a>. Please do not include national ID numbers, passwords or financial information in your message.
+        </li>
+      </ul>
+    </article>
+  </main>
+
+  <footer>
+    <span>AIorSI · URL Lens Reader · 시행일 2026년 12월 30일</span>
+    <span><a href="./">앱으로 돌아가기</a></span>
+  </footer>
+</body>
+</html>
