@@ -141,6 +141,12 @@ test('manifest.webmanifest: 혜안 · WiseyE standalone · share_target GET(url,
   // PNG 실재 확인(매직 넘버)
   const png = fs.readFileSync(path.join(root, 'public/icons/icon-512.png'));
   assert.equal(png.slice(1, 4).toString('ascii'), 'PNG');
+  // 02 Mirror E 원본 SVG: WiseyE 3색 그라디언트 + 초승달 눈 윤곽 2 + 반전 E(Ǝ) 4도형
+  const iconSvg = read('public/icons/icon.svg');
+  assert.match(iconSvg, /#be3a4c/i); assert.match(iconSvg, /#6d448f/i); assert.match(iconSvg, /#2d5da1/i);
+  assert.ok((iconSvg.match(/<path /g) || []).length >= 6, '눈 윤곽 2 + Ǝ 4도형');
+  assert.equal(read('public/favicon.svg'), iconSvg, 'favicon.svg = icon.svg');
+  assert.equal(fs.readFileSync(path.join(root, 'public/favicon.png')).slice(1, 4).toString('ascii'), 'PNG');
 
   const st = manifest.share_target;
   assert.equal(st.method, 'GET');
@@ -177,6 +183,10 @@ test('index.html: manifest · theme-color · apple-touch-icon · 모바일 meta 
   assert.match(html, /<span class="brand-kr">혜안<\/span>/);
   assert.match(html, /<span class="brand-app">URL Lens Reader<\/span>/);
   assert.match(html, /AIorSI · 혜안 \(WiseyE\)/);
+  // 헤더·푸터 브랜드 마크: 돋보기 → 02 Mirror E 심볼 인라인 SVG
+  assert.ok(!html.includes('cx="10.5"'), '돋보기 심볼 제거');
+  assert.ok((html.match(/class="brand-mark/g) || []).length >= 2);
+  assert.match(html, /class="brand-mark"[^>]*>\s*<svg viewBox="48 97 416 318"[^>]*><path d="M64 246\.5/);
 });
 
 test('scripts/dev-server.mjs: .webmanifest MIME 등록', () => {

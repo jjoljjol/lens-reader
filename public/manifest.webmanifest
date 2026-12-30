@@ -8,7 +8,7 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#f4f6fb",
-  "theme_color": "#4f46e5",
+  "theme_color": "#6d448f",
   "lang": "ko",
   "dir": "ltr",
   "categories": ["news", "productivity", "utilities"],
