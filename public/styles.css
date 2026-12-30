@@ -19,6 +19,12 @@
   --brand-wi: #be3a4c;
   --brand-se: #6d448f;
   --brand-ye: #2d5da1;
+  /* 히어로 상단 알약 배지(.hero-eyebrow) 전용 토큰 — 라이트 기본값. 다크 테마 블록에서 딥 인디고 글래스로 덮어쓴다 */
+  --eyebrow-bg: rgba(255, 255, 255, .8);
+  --eyebrow-line: var(--line);
+  --eyebrow-ink: var(--brand-ink);
+  --eyebrow-dot: #c7d2fe;
+  --eyebrow-shadow: var(--shadow-sm);
   --ok: #059669;
   --ok-soft: #ecfdf5;
   --ok-line: #a7f3d0;
@@ -154,15 +160,15 @@ a { color: var(--brand-ink); }
   row-gap: 4px;
   padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, .8);
-  border: 1px solid var(--line);
-  color: var(--brand-ink);
+  background: var(--eyebrow-bg);
+  border: 1px solid var(--eyebrow-line);
+  color: var(--eyebrow-ink);
   font-size: 12.5px;
   font-weight: 700;
   letter-spacing: .01em;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--eyebrow-shadow);
 }
-.hero-eyebrow i { width: 3px; height: 3px; border-radius: 50%; background: #c7d2fe; }
+.hero-eyebrow i { width: 3px; height: 3px; border-radius: 50%; background: var(--eyebrow-dot); }
 .hero-title {
   margin: 20px auto 14px;
   font-size: clamp(30px, 4.3vw, 48px);
@@ -1031,6 +1037,12 @@ kbd {
     --brand-wi: #e58895;
     --brand-se: #b59be8;
     --brand-ye: #7eb0ee;
+    /* 히어로 알약 배지: 밝은 회색 배경이 남지 않도록 딥 인디고 글래스 + 밝은 라벤더 텍스트 */
+    --eyebrow-bg: linear-gradient(180deg, rgba(99, 102, 241, .24) 0%, rgba(28, 37, 69, .9) 100%);
+    --eyebrow-line: rgba(129, 140, 248, .45);
+    --eyebrow-ink: #dbe4ff;
+    --eyebrow-dot: #a5b4fc;
+    --eyebrow-shadow: 0 10px 24px -18px rgba(99, 102, 241, .9), inset 0 1px 0 rgba(255, 255, 255, .06);
     --ok: #34d399;
     --ok-soft: #0d2a22;
     --ok-line: #14532d;
@@ -1065,6 +1077,12 @@ kbd {
   --brand-wi: #e58895;
   --brand-se: #b59be8;
   --brand-ye: #7eb0ee;
+  /* 히어로 알약 배지: 밝은 회색 배경이 남지 않도록 딥 인디고 글래스 + 밝은 라벤더 텍스트 */
+  --eyebrow-bg: linear-gradient(180deg, rgba(99, 102, 241, .24) 0%, rgba(28, 37, 69, .9) 100%);
+  --eyebrow-line: rgba(129, 140, 248, .45);
+  --eyebrow-ink: #dbe4ff;
+  --eyebrow-dot: #a5b4fc;
+  --eyebrow-shadow: 0 10px 24px -18px rgba(99, 102, 241, .9), inset 0 1px 0 rgba(255, 255, 255, .06);
   --ok: #34d399;
   --ok-soft: #0d2a22;
   --ok-line: #14532d;
