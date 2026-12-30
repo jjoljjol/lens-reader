@@ -848,7 +848,7 @@ test('무료 AI 한도 안내: "한도가 낮음 + 계속 쓰려면 OpenRouter A
   assert.match(html, /<b>무료 AI는 일일 한도가 낮습니다<\/b>[^<]*전체 사용자 합산 약 <strong data-free-approx>114<\/strong>회\/일/);
   assert.match(html, /계속 사용하시려면 <b>OpenRouter API 키\(BYO\)<\/b>를 설정해 주세요/);
   assert.match(html, /id="openByoBtn"[^>]*>🔑 API 키 설정 \(계속 쓰기\)<\/button>/);
-  assert.match(html, /<summary>🔑 API 키 설정 \(계속 쓰기\) — 내 OpenRouter API 키/);
+  assert.match(html, /<summary>🔑 API 키 설정 \(계속 쓰기\) — 내 API 키/);
   assert.match(html, /id="freeLimitFooter"[^>]*>💡 무료 AI는 일일 한도가 낮습니다/);
   assert.match(html, /비워 두면 무료 Workers AI 경로로 동작하지만, 무료 AI는 일일 한도가 낮습니다/);
 
@@ -869,7 +869,7 @@ test('무료 AI 한도 안내: "한도가 낮음 + 계속 쓰려면 OpenRouter A
 
   // README — 같은 취지 한 줄
   assert.match(md, /무료 AI는 일일 한도가 낮습니다\(전체 사용자 합산 약 114회\/일\)\. 계속 사용하시려면 OpenRouter API 키\(BYO\)를 설정해 주세요\./);
-  assert.match(md, /🔑 API 키 설정 \(계속 쓰기\) — 내 OpenRouter API 키/);
+  assert.match(md, /🔑 API 키 설정 \(계속 쓰기\) — 내 API 키/);
 });
 
 test('실서버 배지: /api/health 가 실제 Workers AI(mock 아님)일 때만 "실서버 연결됨 · Workers AI", 로컬·모의/오프라인에서는 기존 "로컬·모의 검증 · CF 실런타임 미검증" 유지', () => {

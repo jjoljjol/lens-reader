@@ -230,7 +230,7 @@ lens-reader/
 
 1. **무료 기본 경로 — Cloudflare Workers AI**: `env.AI.run(env.AI_MODEL, ...)`, 기본 모델 `@cf/openai/gpt-oss-20b`(중형, `wrangler.toml` vars로 교체 가능). 호출 전 KV 일일 예산 카운터(`budget:YYYY-MM-DD`, 기본 8,000 Neurons 상한·호출당 70 추정 = **전체 사용자 합산 약 114회/일**)를 같은 isolate 안에서 직렬화해 **예약(increment)** 하고, 소진 시 `429 budget_exhausted` + BYO 키/09:00(KST) 안내. KV 읽기·쓰기 실패 시에는 제한이 꺼지지 않도록 `503 budget_unavailable`로 닫는다(4-B절).
    > ⚠️ **무료 AI는 일일 한도가 낮습니다(전체 사용자 합산 약 114회/일). 계속 사용하시려면 OpenRouter API 키(BYO)를 설정해 주세요.** — UI의 무료 한도 슬롯·상단 안내(`#freeLimitNote`)·BYO 패널(`🔑 API 키 설정 (계속 쓰기)`)·오류 카드(`budget_exhausted`·`custom_requires_byo`)·푸터(`#freeLimitFooter`)에 같은 문구를 표시한다.
-2. **BYO API Key — OpenRouter**: UI `🔑 API 키 설정 (계속 쓰기) — 내 OpenRouter API 키`에 키(·모델)를 입력하면 **기본은 페이지 세션 메모리에만** 보관한다(창을 닫거나 새로고침하면 삭제). “이 기기에 기억하기” 체크박스를 켜고 저장한 경우에만 `localStorage(urlLens.byo)`에 보관한다. 키는 요청 헤더 `X-OpenRouter-Key`로 **1회성 중계**(서버 저장·로그 X). 키가 있으면 예산과 무관하게 OpenRouter 사용, 모델은 body `model`(예: `google/gemini-2.5-flash`) 또는 `OPENROUTER_MODEL`.
+2. **BYO API Key — OpenRouter**: UI `🔑 API 키 설정 (계속 쓰기) — 내 API 키`에 키(·모델)를 입력하면 **기본은 페이지 세션 메모리에만** 보관한다(창을 닫거나 새로고침하면 삭제). “이 기기에 기억하기” 체크박스를 켜고 저장한 경우에만 `localStorage(urlLens.byo)`에 보관한다. 키는 요청 헤더 `X-OpenRouter-Key`로 **1회성 중계**(서버 저장·로그 X). 키가 있으면 예산과 무관하게 OpenRouter 사용, 모델은 body `model`(예: `google/gemini-2.5-flash`) 또는 `OPENROUTER_MODEL`.
 3. 키 미입력 시에도 데모(내장 샘플)/무료 경로로 동작한다. **단, `lens:'custom`(내 말투)의 원격 URL AI 렌더는 BYO 키 전용**이다 — 무료 Workers AI 예산을 보호하기 위해 BYO 키가 없으면 `403 custom_requires_byo`로 거부한다(샘플·붙여넣기 로컬 미리보기는 키 없이 무료).
 
 > 참고: Workers AI Free 10,000 Neurons/일은 매일 00:00 UTC(09:00 KST) 초기화. 모델·프롬프트에 따라 호출당 Neurons가 다르므로 `NEURONS_PER_CALL`·`DAILY_NEURON_BUDGET`은 배포 후 대시보드 실측으로 조정한다.
