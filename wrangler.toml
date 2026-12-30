@@ -32,7 +32,12 @@ OPENROUTER_MODEL = "openai/gpt-4o-mini"
 # CORS: Worker가 정적 페이지를 함께 서빙하면 같은 오리진은 자동 허용이므로 비워 두어도 된다.
 # 정적 프론트를 Cloudflare Pages(pages.dev)에 둘 때는 그 오리진을 쉼표로 나열한다.
 # 예: "https://url-lens-reader.pages.dev"   (커스텀 도메인 reader.aicelllab.com은 2027-01-05 이후 보류 — 넣지 않는다)
-ALLOWED_ORIGINS = ""
+#
+# Capacitor Android 앱(android/, capacitor.config.json)은 public/ 번들을 APK 안에 넣고
+# WebView 오리진 https://localhost 에서 https://url-lens-reader.jbpark1121.workers.dev/api/* 를 부른다.
+# → 정확히 일치하는 이 오리진 하나만 허용한다. 와일드카드(*)·http 오리진·하위 도메인 패턴은 넣지 않는다.
+# (이 값은 운영 Worker 재배포 시 반영된다 — Cloudflare 배포는 사용자 확인 후 별도로 진행)
+ALLOWED_ORIGINS = "https://localhost"
 # 로컬 개발(http://localhost:*, http://127.0.0.1:*) Origin 허용 여부
 # 운영 기본값은 "false". 로컬 개발(`scripts/dev-server.mjs`)에서만 "true"로 켜서 쓴다(dev-server가 직접 지정).
 # POST API는 Origin 헤더가 없는 요청을 거부하므로, 운영에서는 반드시 정적 페이지(같은 오리진)나 ALLOWED_ORIGINS에 등록된 오리진에서만 호출할 수 있다.

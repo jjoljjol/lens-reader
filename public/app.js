@@ -447,11 +447,30 @@
     openByoPanel();
   }
 
+  /* Capacitor Android 앱 전용 API 오리진 — 웹(PWA)은 같은 오리진의 /api/* 를 그대로 쓴다.
+   * 앱은 로컬 번들(오리진 https://localhost)을 열기 때문에 API만 workers.dev로 보낸다.
+   * scripts/build-capacitor-web.mjs의 CSP connect-src 허용 값과 반드시 같아야 한다. */
+  var NATIVE_API_ORIGIN = 'https://url-lens-reader.jbpark1121.workers.dev';
+
+  function isNativeApp() {
+    try {
+      return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+    } catch (e) { return false; }
+  }
+
+  function apiUrl(path) {
+    return isNativeApp() ? NATIVE_API_ORIGIN + path : path;
+  }
+
   /* 공유 시트(GET ?url=&text=&title=)로 받은 요청 안내 — 호스팅 엣지·액세스 로그에 남을 수 있음 */
   function showShareNotice() {
     var el = $('#shareNote');
     if (!el) return;
-    el.textContent = '📲 공유 시트로 전달된 URL·텍스트는 요청 주소(GET ?url=&text=&title=)에 실려 호스팅 엣지·액세스 로그에 남을 수 있습니다. 민감한 비공개 텍스트는 직접 입력창에 붙여넣어 주세요.';
+    if (isNativeApp()) {
+      el.textContent = '📲 공유 시트로 전달된 URL·텍스트는 이 기기 앱 안에서만 읽힙니다. 원격 AI로 렌즈를 만들면 원문 수집을 위해 서버가 해당 URL을 방문하며, 직접 입력창에 붙여넣은 텍스트는 원격 AI를 호출하지 않으면 서버로 보내지 않습니다.';
+    } else {
+      el.textContent = '📲 공유 시트로 전달된 URL·텍스트는 요청 주소(GET ?url=&text=&title=)에 실려 호스팅 엣지·액세스 로그에 남을 수 있습니다. 민감한 비공개 텍스트는 직접 입력창에 붙여넣어 주세요.';
+    }
     el.classList.remove('hidden');
   }
 
@@ -461,7 +480,7 @@
     try {
       var ctrl = new AbortController();
       var t = setTimeout(function () { ctrl.abort(); }, 2500);
-      var res = await fetch('/api/health', { headers: { accept: 'application/json' }, signal: ctrl.signal });
+      var res = await fetch(apiUrl('/api/health'), { headers: { accept: 'application/json' }, signal: ctrl.signal });
       clearTimeout(t);
       if (!res.ok) { state.online = false; renderStatus(); return; }
       var data = await res.json();
@@ -478,7 +497,7 @@
     var key = keyEl ? (keyEl.value || '').trim() : '';
     if (key) headers['x-openrouter-key'] = key;
     try {
-      var res = await fetch(path, { method: 'POST', headers: headers, body: JSON.stringify(body), signal: ctrl.signal });
+      var res = await fetch(apiUrl(path), { method: 'POST', headers: headers, body: JSON.stringify(body), signal: ctrl.signal });
       // 무료 경로 응답이 남은 일일 무료 변환 횟수 헤더를 주면 즉시 UI 슬롯에 반영한다
       var rem = (res.headers && res.headers.get) ? res.headers.get('x-daily-free-remaining') : null;
       if (rem !== null && /^\d+$/.test(rem)) {
@@ -1419,6 +1438,7 @@
         }
       });
     }
+    if (isNativeApp()) return; // Capacitor 앱은 APK에 번들된 셸을 그대로 로드하므로 서비스 워커를 등록하지 않는다
     if (!('serviceWorker' in navigator)) return;
     var local = location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname === '[::1]';
     if (location.protocol !== 'https:' && !local) return;

@@ -1,0 +1,13 @@
+{
+  "appId": "com.aiorsi.lensreader",
+  "appName": "Lens Reader",
+  "webDir": "capacitor-web",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

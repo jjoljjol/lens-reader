@@ -10,12 +10,20 @@
     "dev:worker": "wrangler dev",
     "deploy:worker": "wrangler deploy",
     "deploy:pages": "wrangler pages deploy public --project-name url-lens-reader",
-    "samples": "node scripts/build-samples.mjs"
+    "samples": "node scripts/build-samples.mjs",
+    "cap:web": "node scripts/build-capacitor-web.mjs",
+    "cap:sync": "npm run cap:web && npx cap sync android",
+    "cap:icons": "python3 scripts/make-android-icons.py"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
     "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/core": "^8.7.2"
   }
 }
