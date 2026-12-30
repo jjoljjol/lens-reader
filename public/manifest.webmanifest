@@ -1,7 +1,7 @@
 {
-  "name": "Lens Reader",
-  "short_name": "Lens Reader",
-  "description": "AIorSI URL Lens Reader — URL 하나로 수치·단위·조건을 fact.json에 잠그고, 고른 말투로 다시 읽는 무가입 리더",
+  "name": "혜안 · WiseyE (URL Lens Reader)",
+  "short_name": "WiseyE",
+  "description": "혜안 · WiseyE — AIorSI URL Lens Reader · URL 하나로 수치·단위·조건을 fact.json에 잠그고, 고른 말투로 다시 읽는 무가입 리더",
   "id": "./",
   "start_url": "./",
   "scope": "./",

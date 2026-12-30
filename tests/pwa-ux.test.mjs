@@ -121,10 +121,12 @@ function fakeStorage() {
 }
 
 /* ══ 1. manifest · PWA 자산 ════════════════════════════════ */
-test('manifest.webmanifest: Lens Reader standalone · share_target GET(url,text,title) · 아이콘 파일 실재', () => {
+test('manifest.webmanifest: 혜안 · WiseyE standalone · share_target GET(url,text,title) · 아이콘 파일 실재', () => {
   const manifest = JSON.parse(read('public/manifest.webmanifest'));
-  assert.equal(manifest.name, 'Lens Reader');
+  assert.equal(manifest.name, '혜안 · WiseyE (URL Lens Reader)');
+  assert.equal(manifest.short_name, 'WiseyE');
   assert.ok(manifest.short_name && manifest.short_name.length <= 12);
+  assert.match(manifest.description, /URL Lens Reader/);
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   assert.equal(manifest.scope, './');
@@ -169,6 +171,12 @@ test('index.html: manifest · theme-color · apple-touch-icon · 모바일 meta 
   for (const id of ['comparePane', 'compareToggle', 'recentCard', 'recentList', 'cartDialog', 'cartForm', 'cartName', 'cartBanned', 'themeToggle', 'installBtn', 'quotaPill']) {
     assert.ok(html.includes('id="' + id + '"'), 'index.html에 #' + id);
   }
+  // 브랜드: 혜안 · WiseyE — 워드마크는 Wi/se/yE 3색 분할 + 기술 부제 URL Lens Reader 보존
+  assert.match(html, /<title>혜안 · WiseyE — URL Lens Reader · AIorSI<\/title>/);
+  assert.match(html, /<span class="brand-word" lang="en"><span class="brand-wi">Wi<\/span><span class="brand-se">se<\/span><span class="brand-ye">yE<\/span><\/span>/);
+  assert.match(html, /<span class="brand-kr">혜안<\/span>/);
+  assert.match(html, /<span class="brand-app">URL Lens Reader<\/span>/);
+  assert.match(html, /AIorSI · 혜안 \(WiseyE\)/);
 });
 
 test('scripts/dev-server.mjs: .webmanifest MIME 등록', () => {

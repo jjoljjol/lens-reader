@@ -1,12 +1,14 @@
-# AIorSI · URL Lens Reader (v0.3)
+# AIorSI · 혜안 (WiseyE) — URL Lens Reader (v0.3)
 
+> **혜안 · WiseyE**는 **URL Lens Reader**의 새 브랜드다 — `Wise`(지혜)와 `eyE`(눈, Eye를 뒤집은 철자)가 가운데 `se`를 공유해 두 단어가 하나로 겹쳐 보이는 워드마크(`Wi` 레드 · `se` 바이올렛 · `yE` 블루).
+>
 > URL 하나를 붙여 넣으면 **원문을 재배포하지 않고**, 원문의 수치·단위·조건·불확실성을 `fact.json`으로 **잠근** 뒤,
 > 고른 말투(연구원 / 3줄 / 쉬운 해설 / 내 말투)로 다시 쓴 글과 **Fact-Lock 배지**를 돌려주는 무가입 PWA 리더.
 
 - 설계 메모: 프로토타입 작업 폴더의 `url-reader-mvp-plan.md` (저장소 밖 — 미포함)
 - 공용 데이터 계약: `fact.json` · `cartridges.json` · `renderings.json` — 테스트용 스냅샷을 `tests/fixtures/`에 포함 (프로토타입과 동일)
 - 아키텍처: **정적 프론트엔드(`public/`, Cloudflare Static Assets) + Cloudflare Worker(API)** — 같은 Worker 한 번의 배포로 서빙
-- 브랜드: `AIorSI` (실명 노출 0) · 광고/추적 스크립트 0 · 외부 폰트/CDN 0
+- 브랜드: `AIorSI` (실명 노출 0) · 제품 브랜드 `혜안 · WiseyE` (영문 표기 `WiseyE`, 기술 부제 `URL Lens Reader`) · 광고/추적 스크립트 0 · 외부 폰트/CDN 0
 - 상태: **로컬·모의 환경 검증 완료 / 실제 Cloudflare 런타임은 배포 후 검증 필요**. GitHub 공개 레포 `jjoljjol/lens-reader` · 2026-12-30 PR #1(보안 리뷰 반영) `main`에 squash 머지(`9ba1ac3`) · **v0.3 PWA·UX 고도화 PR #2(재리뷰 반영 완료, 1.3절)** · Cloudflare 실제 배포는 승인 후 진행
 - 배포 기준: **1차 테스트 배포는 `workers.dev` / `pages.dev`** · 커스텀 도메인 `reader.aicelllab.com` 연결은 **2027-01-05 AdSense 재확인 이후로 보류**
 
@@ -86,7 +88,7 @@ PR #1(보안 리뷰 반영)을 `main`에 squash 머지한 뒤 새 브랜치 `fea
 
 | 기능 | 내용 |
 |---|---|
-| **PWA 완비 + Android 공유 시트** | `public/manifest.webmanifest`(이름 `Lens Reader` · `display: standalone` · 192/512/maskable 아이콘 · `share_target` GET `?url=&text=&title=`) + `public/sw.js`(같은 출처 SHELL 정적 자산만 **stale-while-revalidate**: 캐시 즉시 응답 + 백그라운드 네트워크 재검증 `cache.put`; `/api/*`·POST·교차 출처·목록 밖 경로는 가로채지도 캐시하지도 않음, 버전업 시 옛 `lens-reader-*` 캐시 삭제) + `public/share-core.js`(`text` 안에 섞인 URL도 추출). **Android 공유 시트 사용법**: Chrome에서 글을 열고 공유 → Lens Reader 선택 → URL이면 입력칸에 채워지고 온라인이면 바로 추출, 텍스트면 붙여넣기 칸에 채워져 120자 이상일 때 바로 분석한다. 설치 버튼은 `beforeinstallprompt`가 있을 때만 상단에 보인다. 서비스 워커는 https(`workers.dev`/`pages.dev`) 또는 localhost에서만 등록한다. **⚠️ 공유 시트 GET 쿼리 투명화**: `share_target`은 `GET /?url=&text=&title=` 방식(Android 일부 앱이 URL을 `text`에 담아 보내는 호환성 때문에 유지)이라 공유된 URL·텍스트가 요청 URL에 실려 **호스팅 엣지·액세스 로그에 남을 수 있다**. 직접 입력창에 붙여넣은 텍스트는 원격 AI를 호출하지 않으면 서버로 보내지 않으며, 민감한 비공개 텍스트는 공유 시트 대신 직접 붙여넣기를 권장한다(푸터·`#shareNote` 안내). |
+| **PWA 완비 + Android 공유 시트** | `public/manifest.webmanifest`(이름 `혜안 · WiseyE (URL Lens Reader)` · short_name `WiseyE` · `display: standalone` · 192/512/maskable 아이콘 · `share_target` GET `?url=&text=&title=`) + `public/sw.js`(같은 출처 SHELL 정적 자산만 **stale-while-revalidate**: 캐시 즉시 응답 + 백그라운드 네트워크 재검증 `cache.put`; `/api/*`·POST·교차 출처·목록 밖 경로는 가로채지도 캐시하지도 않음, 버전업 시 옛 `lens-reader-*` 캐시 삭제) + `public/share-core.js`(`text` 안에 섞인 URL도 추출). **Android 공유 시트 사용법**: Chrome에서 글을 열고 공유 → Lens Reader 선택 → URL이면 입력칸에 채워지고 온라인이면 바로 추출, 텍스트면 붙여넣기 칸에 채워져 120자 이상일 때 바로 분석한다. 설치 버튼은 `beforeinstallprompt`가 있을 때만 상단에 보인다. 서비스 워커는 https(`workers.dev`/`pages.dev`) 또는 localhost에서만 등록한다. **⚠️ 공유 시트 GET 쿼리 투명화**: `share_target`은 `GET /?url=&text=&title=` 방식(Android 일부 앱이 URL을 `text`에 담아 보내는 호환성 때문에 유지)이라 공유된 URL·텍스트가 요청 URL에 실려 **호스팅 엣지·액세스 로그에 남을 수 있다**. 직접 입력창에 붙여넣은 텍스트는 원격 AI를 호출하지 않으면 서버로 보내지 않으며, 민감한 비공개 텍스트는 공유 시트 대신 직접 붙여넣기를 권장한다(푸터·`#shareNote` 안내). |
 | **원문 ↔ 렌즈 나란히 비교** | `⇆ 원문 ↔ 렌즈 나란히 비교`(단축키 `D`). 데스크톱은 **원문 근거**(원문에서 그대로 복사한 짧은 인용 + 잠긴 수치)와 렌즈 본문을 나란히, 모바일은 `렌즈 / 원문 근거` 탭 전환. 렌즈 본문의 파란 팩트 토큰을 누르면 해당 근거 카드로, 근거 카드의 “렌즈에서 이 토큰 보기 →”를 누르면 본문의 그 토큰으로 스크롤·강조한다. **원문 전체는 여전히 브라우저로 오지 않는다** — `fact.json`의 인용만 보여 준다. |
 | **내 말투 카트리지 편집기 (로컬 전용)** | 이름·이모지·대상 독자·어조·한 줄 요약 길이(20~120자)·비유 허용·금지어를 편집해 최대 5개까지 `localStorage(urlLens.customCarts)`에만 저장한다. BYO 키 정책(`urlLens.byo`)과 분리된 키다. 샘플/붙여넣기 모드에서는 사전 원고가 없어 규칙 기반 로컬 미리보기로 보여 주고(키 없이 무료), “AI 재작성”이 아니라 “로컬 규칙 렌더”로 표시한다. **원격 URL의 AI 렌더(`lens:'custom'`)는 OpenRouter BYO 키 전용**이다 — 전역 무료 Workers AI 예산을 보호하기 위해 BYO 키가 없으면 서버가 AI·예산·캐시를 건드리지 않고 `403 custom_requires_byo`를 반환한다. 서버 검사 순서는 ① BYO 키 유무(없으면 형식과 무관하게 403) → ② cartridge 형식 검증(키가 있으면 오류 시 `400 invalid_cartridge`)이며, 렌더 때는 선택한 규칙만 fact와 함께 **요청 1회성**으로 전달하고 저장·로그하지 않는다. UI는 키 없이 custom을 누르면 “내 말투 AI 렌더는 OpenRouter BYO 키 전용입니다” 안내와 함께 키 입력란을 열어 포커스한다. |
 | **읽기 경험 파워업** | 단축키 `1`~`4` 렌즈 · `5` 내 말투 · `D` 비교 · `T` 테마 · `Esc` 패널 닫기(입력칸에 타자가 있을 때는 무시). `📤 공유용 복사`로 AI 재작성 여부·Fact-Lock 수치·검증 범위·원문 URL을 포함한 정직한 Markdown을 원클릭 복사. **최근 본 글**(메타데이터만: 제목·URL·렌즈·시각, 최대 12개, 전체 삭제 가능) — 원문 본문·렌즈 원고·fact는 저장하지 않는다. 다크/라이트 테마(기본은 `prefers-color-scheme` 따름, 선택은 이 브라우저에만, `prefers-reduced-motion` 존중). 상단 **무료 변환 한도** 슬롯: 무료 경로 응답 헤더 `X-Daily-Free-Remaining`(실수치) → 없으면 `/api/health`의 추정치 → 오프라인/샘플 모드에서는 안내 배지. |
@@ -358,7 +360,7 @@ npm test                        → # tests 110 · # pass 110 · # fail 0       
 CI (.github/ci-workflow.yml)   → npm test · gitleaks · semgrep(로컬 규칙) · osv-scanner — .github/workflows/ci.yml 로 복사 후 PR에서 실행(로컬에서는 YAML 구문 검증만)
 python3 scripts/screenshot.py   → 로컬·모의 E2E PASS (console_errors=0, page_errors=0) [로컬·모의: dev-server 목 AI]
   v0.3 E2E(Playwright Chromium 1440×960 · 390×844) 확인 항목:
-   · manifest 200(Lens Reader·standalone·share_target GET) · 서비스 워커 등록·active(scope /)
+   · manifest 200(혜안 · WiseyE (URL Lens Reader)·standalone·share_target GET) · 서비스 워커 등록·active(scope /)
    · 샘플 로드 → 단축키 2(직장인) → D 비교 모드(근거 10 claims) → 본문 팩트 토큰 클릭 → 근거 카드 펄스 → 근거→본문 토큰 점프
    · 공유용 복사(AI 재작성·검증 범위·Fact-Lock·원문 URL 포함) · 내 말투 생성→적용(로컬 규칙 렌더 배지·localStorage 저장·편집/삭제)
    · 테마 다크 전환·저장 · Esc로 비교 닫기 · 최근 본 글 메타데이터 필드만 저장·전체 삭제

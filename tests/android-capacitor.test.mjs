@@ -17,10 +17,10 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(root, rel));
 
 /* ── 1. Capacitor 설정 ─────────────────────────────────── */
-test('capacitor.config.json: appId com.aiorsi.lensreader · appName Lens Reader · 방식 A(로컬 번들, server.url 없음)', () => {
+test('capacitor.config.json: appId com.aiorsi.lensreader · appName 혜안 WiseyE · 방식 A(로컬 번들, server.url 없음)', () => {
   const cfg = JSON.parse(read('capacitor.config.json'));
   assert.equal(cfg.appId, 'com.aiorsi.lensreader');
-  assert.equal(cfg.appName, 'Lens Reader');
+  assert.equal(cfg.appName, '혜안 WiseyE');
   assert.equal(cfg.webDir, 'capacitor-web');
   assert.equal(cfg.server?.androidScheme, 'https');
   assert.equal(cfg.server?.url, undefined, 'server.url(방식 B) 사용 안 함');
@@ -187,9 +187,10 @@ test('Worker: 앱 오리진(https://localhost) preflight 허용 + 미등록 오�
 });
 
 /* ── 7. Android 리소스·아이콘 ──────────────────────────── */
-test('Android 리소스: 앱 이름 Lens Reader · 브랜드 아이콘/스플래시 생성됨 · 기본 Capacitor 아이콘 벡터 제거', () => {
+test('Android 리소스: 앱 이름 혜안 WiseyE · 브랜드 아이콘/스플래시 생성됨 · 기본 Capacitor 아이콘 벡터 제거', () => {
   const strings = read('android/app/src/main/res/values/strings.xml');
-  assert.match(strings, /<string name="app_name">Lens Reader<\/string>/);
+  assert.match(strings, /<string name="app_name">혜안 WiseyE<\/string>/);
+  assert.match(strings, /<string name="title_activity_main">혜안 WiseyE<\/string>/);
   assert.match(strings, /<string name="package_name">com\.aiorsi\.lensreader<\/string>/);
   const bg = read('android/app/src/main/res/values/ic_launcher_background.xml');
   assert.match(bg, /#4F46E5/);
