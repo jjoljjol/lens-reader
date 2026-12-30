@@ -90,3 +90,5 @@ test('byo-store keeps provider/baseUrl under same remember policy', () => {
   assert.equal(store.snapshot().provider, 'openrouter');
   assert.equal(mem.size, 0);
 });
+
+// Custom BYO endpoint: user-supplied base URL + key only. No personal keys in this app.
