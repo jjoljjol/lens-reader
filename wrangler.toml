@@ -15,6 +15,14 @@ main = "worker/src/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
+# Cloudflare Workers Previews (PR 미리보기) — Workers Builds가 비프로덕션 브랜치에서 `npx wrangler preview`를
+# 실행하므로 프리뷰 명령이 요구하는 `previews` 블록을 빈 값으로 둔다(공식 문서: 필수이지만 별도 설정이 없으면 비워도 된다).
+# Previews는 프로덕션 설정을 상속하지 않으므로, 빈 블록에서는 미리보기 런타임에 vars·AI·KV 바인딩이 없다.
+# 이 Worker는 그 경우에도 기존 fail-closed 경로(KV 없으면 503, AI 바인딩 없으면 BYO 안내)로 닫혀서
+# 프로덕션 KV·일일 AI 예산을 건드리지 않는다. routes·custom_domain은 넣지 않는다(보류 원칙 유지).
+# 참고: https://developers.cloudflare.com/workers/previews/configuration/#wrangler-configuration-file
+previews = { }
+
 # 정적 프론트엔드(public/)를 같은 Worker가 서빙한다 (run_worker_first=true → 모든 요청이 Worker를 거쳐
 # 정적 응답에도 CSP·X-Robots-Tag 헤더를 붙인다). 정적 자산 요청은 무료·무제한.
 [assets]

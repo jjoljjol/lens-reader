@@ -795,6 +795,13 @@ test('styles.css: 다크 테마 · reduced motion · 비교 레이아웃 · 다�
   assert.match(css, /\.quota-pill\s*\{/);
   // 외부 CDN/폰트 로드 없음
   assert.ok(!/@import\s+url\(|https?:\/\/fonts\./i.test(css));
+  // 다크 모드 히어로 알약 배지: 밝은 회색 고정 배경을 없애고 전용 토큰을 두 다크 블록에서 덮어쓴다
+  assert.match(css, /\.hero-eyebrow\s*\{[^}]*background:\s*var\(--eyebrow-bg\)/);
+  assert.match(css, /\.hero-eyebrow\s*\{[^}]*border:\s*1px solid var\(--eyebrow-line\)/);
+  assert.match(css, /\.hero-eyebrow\s*\{[^}]*color:\s*var\(--eyebrow-ink\)/);
+  assert.ok(!/\.hero-eyebrow\s*\{[^}]*background:\s*rgba\(255,\s*255,\s*255/.test(css), 'hero-eyebrow 라이트 고정 배경 제거');
+  assert.equal((css.match(/--eyebrow-bg:\s*linear-gradient/g) || []).length, 2, 'prefers-color-scheme·data-theme 다크 블록 모두 배지 토큰 덮어쓰기');
+  assert.equal((css.match(/--eyebrow-ink:\s*#dbe4ff/g) || []).length, 2, '두 다크 블록의 배지 텍스트 토큰');
 });
 
 test('README: v0.3 기능·로컬 저장 정책·공유 시트 사용법이 공개용 표현으로 반영되고 내부 정보는 없다', () => {
