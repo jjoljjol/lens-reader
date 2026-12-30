@@ -198,9 +198,14 @@ export async function callWorkersAI(env, messages, { maxTokens = 1800, temperatu
     throw new GuardError('ai_unavailable', '무료 AI 경로가 아직 연결되지 않았습니다. 내 OpenRouter 키를 입력해 계속할 수 있습니다.', 503);
   }
   const model = env.AI_MODEL || DEFAULT_AI_MODEL;
+  // gpt-oss 계열은 추론 모델이라 reasoning_effort를 낮추지 않으면 추론 토큰이
+  // max_tokens를 전부 소모해 본문이 빈 응답(finish=length, content null)이 된다.
+  // 실측(2026-12-30 workers.dev): 기본값 1800·4000 모두 빈 응답, 'low'에서 정상 본문.
+  const input = { messages, max_tokens: maxTokens, temperature };
+  if (/gpt-oss/i.test(model)) input.reasoning_effort = 'low';
   let res;
   try {
-    res = await env.AI.run(model, { messages, max_tokens: maxTokens, temperature });
+    res = await env.AI.run(model, input);
   } catch (e) {
     const msg = String((e && e.message) || '');
     if (/429|neurons|rate|quota|exceed/i.test(msg)) {

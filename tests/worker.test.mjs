@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import worker from '../worker/src/index.js';
-import { buildFactMessages, buildRenderMessages, verifyAndBuildFact, parseJsonLoose } from '../worker/src/ai.js';
+import { buildFactMessages, buildRenderMessages, verifyAndBuildFact, parseJsonLoose, callWorkersAI } from '../worker/src/ai.js';
 import { getCartridge } from '../worker/src/ai.js';
 
 const ARTICLE_URL = 'https://news.example.com/story';
@@ -217,8 +217,36 @@ test('CORS: 허용되지 않은 Origin은 403 forbidden_origin, 허용 Origin만
   const envNoList = makeEnv({ ai: makeAI().ai, vars: { ALLOWED_ORIGINS: '' } });
   const selfOrigin = await worker.fetch(req('/api/health', { method: 'GET', origin: 'https://lens.example.com' }), envNoList);
   assert.equal(selfOrigin.status, 200);
+  // 같은 오리진도 ACAO를 echo한다 (workers.dev 스모크 preflight 기대값과 일치)
+  assert.equal(selfOrigin.headers.get('access-control-allow-origin'), 'https://lens.example.com');
+  const selfPreflight = await worker.fetch(new Request('https://lens.example.com/api/render', {
+    method: 'OPTIONS',
+    headers: { origin: 'https://lens.example.com', 'access-control-request-method': 'POST' },
+  }), envNoList);
+  assert.equal(selfPreflight.status, 204);
+  assert.equal(selfPreflight.headers.get('access-control-allow-origin'), 'https://lens.example.com');
   const otherOrigin = await worker.fetch(req('/api/health', { method: 'GET', origin: 'https://evil.example' }), envNoList);
   assert.equal(otherOrigin.status, 403);
+  assert.equal(otherOrigin.headers.get('access-control-allow-origin'), null);
+});
+
+test('Workers AI: gpt-oss는 reasoning_effort=low로 호출, 다른 모델은 미전달', async () => {
+  // 실측(2026-12-30): gpt-oss-20b 기본 추론 강도에서는 추론 토큰이 max_tokens를
+  // 전부 소모해 본문이 빈 응답이 된다. 'low'에서만 정상 본문이 나온다.
+  const seen = [];
+  const env = {
+    AI_MODEL: '@cf/openai/gpt-oss-20b',
+    AI: { async run(model, input) { seen.push({ model, input }); return { response: '본문' }; } },
+  };
+  assert.equal(await callWorkersAI(env, [{ role: 'user', content: 'x' }]), '본문');
+  assert.equal(seen[0].input.reasoning_effort, 'low');
+
+  const envLlama = {
+    AI_MODEL: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    AI: { async run(model, input) { seen.push({ model, input }); return { response: '본문' }; } },
+  };
+  await callWorkersAI(envLlama, [{ role: 'user', content: 'x' }]);
+  assert.equal(seen[1].input.reasoning_effort, undefined);
 });
 
 test('메서드/경로 오류: GET /api/fact 405, 없는 API 404, 잘못된 JSON 400, 본문 초과 413', async () => {
