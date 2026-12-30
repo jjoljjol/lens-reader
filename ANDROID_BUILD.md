@@ -1,6 +1,6 @@
-# Lens Reader Android 앱 (Capacitor) — 빌드·배포 가이드
+# 혜안 WiseyE (URL Lens Reader) Android 앱 (Capacitor) — 빌드·배포 가이드
 
-> 대상: `android/` (Capacitor 8.7.x) · 패키지 `com.aiorsi.lensreader` · 앱 이름 `Lens Reader` · 버전 1.0 (versionCode 1)
+> 대상: `android/` (Capacitor 8.7.x) · 패키지 `com.aiorsi.lensreader` · 앱 이름 `혜안 WiseyE` · 버전 1.0 (versionCode 1)
 > 이 문서는 로컬 빌드 머신(CachyOS 등 Arch 계열, Windows, macOS 모두 동일)에서 **디버그 APK 확인 → 릴리스 서명 AAB**까지 그대로 따라 할 수 있게 쓴 안내서다.
 
 ---
@@ -119,7 +119,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 기기에서 확인할 것:
 - 앱 실행 → 상단바가 상태 표시줄에 가리지 않고, 하단 콘텐츠·입력창이 내비게이션 바에 가리지 않는가 (edge-to-edge 패딩)
 - URL 입력 → 키보드가 올라올 때 입력창이 키보드 뒤로 숨지 않는가 (`adjustResize` + IME 인셋 패딩)
-- Chrome에서 글을 열고 **공유 → Lens Reader** 선택 → 앱이 뜨자마자 URL이 채워지고 추출이 시작되는가 (웜 스타트에서 다시 공유해도 같은 동작)
+- Chrome에서 글을 열고 **공유 → 혜안 WiseyE** 선택 → 앱이 뜨자마자 URL이 채워지고 추출이 시작되는가 (웜 스타트에서 다시 공유해도 같은 동작)
 - 긴 글을 공유 → 붙여넣기 칸에 채워지고 120자 이상이면 분석이 시작되는가
 - 상태 배지가 "실서버 연결됨"으로 바뀌는가 → 안 바뀌고 403이면 **4절 Worker 재배포가 아직 안 된 것**
 - 앱 아이콘(둥근/적응형)·스플래시가 브랜드(인디고→스카이 + 돋보기)로 보이는가
@@ -202,7 +202,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://url-lens-reader.jbpark1
 
 ### 앱 등록·출시
 
-- [ ] Play Console에 앱 생성: 앱 이름 `Lens Reader`, 기본 언어 한국어, 앱(게임 아님), 무료
+- [ ] Play Console에 앱 생성: 앱 이름 `혜안 WiseyE`, 기본 언어 한국어, 앱(게임 아님), 무료
 - [ ] 패키지 ID `com.aiorsi.lensreader` 확인 (한 번 등록하면 변경 불가)
 - [ ] AAB 업로드 → **Play App Signing**(업로드 키 = 위 3.3 키스토어)
 - [ ] `versionCode`/`versionName`은 `android/app/build.gradle`에서 관리 — 업로드할 때마다 `versionCode` 증가
@@ -237,7 +237,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://url-lens-reader.jbpark1
 - 이 저장소에서 **실제 Gradle 빌드까지 확인했다** (JDK 21 Corretto · Android SDK platform 36 · build-tools 36.0.0 · Gradle 8.14.3 · Node 22, `--no-daemon`):
   - `./gradlew assembleDebug` → `app-debug.apk` (약 4.4 MB) 성공
   - `./gradlew bundleRelease` (서명 키 없이) → 서명 없는 `app-release.aab` (약 3.2 MB) 성공 — `key.properties`가 없을 때의 동작 확인
-  - APK `aapt2 dump` 확인: `package com.aiorsi.lensreader` · `targetSdkVersion 36` · label `Lens Reader` · `uses-permission INTERNET`만 · `launchMode=2(singleTask)` · `ACTION_SEND`+`DEFAULT`+`text/plain` · `usesCleartextTraffic=false` · `allowBackup=false` · `windowSoftInputMode=adjustResize`
+  - APK `aapt2 dump` 확인: `package com.aiorsi.lensreader` · `targetSdkVersion 36` · label `혜안 WiseyE` · `uses-permission INTERNET`만 · `launchMode=2(singleTask)` · `ACTION_SEND`+`DEFAULT`+`text/plain` · `usesCleartextTraffic=false` · `allowBackup=false` · `windowSoftInputMode=adjustResize`
   - APK에 번들된 `assets/public/index.html` CSP: `connect-src 'self' https://url-lens-reader.jbpark1121.workers.dev` · `app.js`에 `NATIVE_API_ORIGIN` 포함 · 브랜드 mipmap/splash 리소스 포함
   - 매니페스트 병합 시 androidx가 앱 전용 서명 권한 `com.aiorsi.lensreader.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`을 자동 추가한다(일반 권한 아님 · 사용자 동의 불필요).
 - `npm test`(123개)가 `capacitor.config.json`·매니페스트·`MainActivity.java`·번들 CSP 생성·Worker 오리진 허용/거부·리소스 존재를 자동 검증한다.

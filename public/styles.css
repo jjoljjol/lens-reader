@@ -1,4 +1,4 @@
-/* AIorSI URL Lens Reader — styles.css
+/* AIorSI · 혜안 (WiseyE) URL Lens Reader — styles.css
  * 라이트 모던 UI · 모바일 390px(Z Flip 7 폭) ~ 데스크톱 1440px · 외부 폰트/CDN 없음 */
 
 :root {
@@ -15,6 +15,10 @@
   --brand-2: #0ea5e9;
   --brand-ink: #4338ca;
   --brand-soft: #eef2ff;
+  --brand-pivot: #c2410c;
+  --brand-wi: #be3a4c;
+  --brand-se: #6d448f;
+  --brand-ye: #2d5da1;
   --ok: #059669;
   --ok-soft: #ecfdf5;
   --ok-line: #a7f3d0;
@@ -108,8 +112,14 @@ a { color: var(--brand-ink); }
 }
 .brand-mark.small { width: 22px; height: 22px; border-radius: 7px; }
 .brand-name { font-weight: 800; letter-spacing: -.01em; font-size: 16px; }
+.brand-word { font-family: "Pretendard Variable", Pretendard, "Liberation Sans", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", Arial, sans-serif; font-weight: 700; letter-spacing: -.02em; font-size: 17.5px; color: var(--ink); white-space: nowrap; }
+.brand-wi { color: var(--brand-wi); font-weight: 700; }
+.brand-se { color: var(--brand-se); font-weight: 800; }
+.brand-ye { color: var(--brand-ye); font-weight: 700; }
+.brand-pivot { color: var(--brand-pivot); font-weight: 900; }
+.brand-kr { font-weight: 700; font-size: 13.5px; color: var(--muted); white-space: nowrap; }
 .brand-sep { color: var(--muted-2); font-weight: 400; }
-.brand-app { font-weight: 600; font-size: 14.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand-app { font-weight: 600; font-size: 13.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .status-pill {
   display: inline-flex;
@@ -136,7 +146,10 @@ a { color: var(--brand-ink); }
 .hero-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  row-gap: 4px;
   padding: 7px 14px;
   border-radius: 999px;
   background: rgba(255, 255, 255, .8);
@@ -831,7 +844,9 @@ li.analogy { list-style: none; }
 
 @media (max-width: 640px) {
   .topbar { height: 58px; padding: 0 14px; }
-  .brand-app { font-size: 13px; }
+  .brand-app { display: none; }
+  .brand-word { font-size: 16px; }
+  .brand-kr { font-size: 12.5px; }
   .brand-name { font-size: 15px; }
   .status-pill { height: 30px; padding: 0 10px; font-size: 11.5px; }
   .page { padding: 0 14px 20px; }
@@ -1010,6 +1025,10 @@ kbd {
     --brand-2: #38bdf8;
     --brand-ink: #a5b4fc;
     --brand-soft: #1c2545;
+    --brand-pivot: #fdba74;
+    --brand-wi: #e58895;
+    --brand-se: #b59be8;
+    --brand-ye: #7eb0ee;
     --ok: #34d399;
     --ok-soft: #0d2a22;
     --ok-line: #14532d;
@@ -1024,6 +1043,7 @@ kbd {
     --shadow-pop: 0 24px 60px -28px rgba(0, 0, 0, .8);
     color-scheme: dark;
   }
+  .hero-title { color: var(--ink); }
 }
 :root[data-theme="dark"] {
   --bg: #0b1220;
@@ -1039,6 +1059,10 @@ kbd {
   --brand-2: #38bdf8;
   --brand-ink: #a5b4fc;
   --brand-soft: #1c2545;
+  --brand-pivot: #fdba74;
+  --brand-wi: #e58895;
+  --brand-se: #b59be8;
+  --brand-ye: #7eb0ee;
   --ok: #34d399;
   --ok-soft: #0d2a22;
   --ok-line: #14532d;
@@ -1055,6 +1079,7 @@ kbd {
 }
 
 :root[data-theme="dark"] body { background: #0b1220; color: var(--ink); }
+:root[data-theme="dark"] .hero-title { color: var(--ink); }
 :root[data-theme="dark"] .bg-decor {
   background:
     radial-gradient(900px 480px at 12% -8%, rgba(99, 102, 241, .22), transparent 62%),

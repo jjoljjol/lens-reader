@@ -24,7 +24,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- OS 공유 시트: 텍스트/링크 공유 → Lens Reader -->
+            <!-- OS 공유 시트: 텍스트/링크 공유 → 혜안 WiseyE -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

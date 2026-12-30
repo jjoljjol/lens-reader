@@ -1,6 +1,6 @@
 {
   "appId": "com.aiorsi.lensreader",
-  "appName": "Lens Reader",
+  "appName": "혜안 WiseyE",
   "webDir": "capacitor-web",
   "server": {
     "androidScheme": "https"
