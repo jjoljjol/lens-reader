@@ -27,6 +27,12 @@ if [ ! -f wrangler.toml ]; then
 else
   ok "wrangler.toml 존재"
 
+  if has_line "$(cat wrangler.toml)" '^previews[[:space:]]*=[[:space:]]*\{[[:space:]]*\}'; then
+    ok "previews = { } (Workers Previews 필수 블록 · 비어 있으면 fail-closed 미리보기)"
+  else
+    bad "previews = { } 블록이 없습니다 — PR 미리보기(Workers Builds wrangler preview)가 실패합니다"
+  fi
+
   if has_line "$(cat wrangler.toml)" '^workers_dev[[:space:]]*=[[:space:]]*true'; then
     ok "workers_dev = true (workers.dev 테스트 주소 생성)"
   else

@@ -23,6 +23,18 @@ test('wrangler.toml: 1차 배포는 workers.dev/pages.dev, 커스텀 도메인 �
   assert.ok(!/^\s*\[\[?routes\]\]?/m.test(toml), '[[routes]] 없음');
 });
 
+test('wrangler.toml: Workers Previews 필수 previews 블록은 빈 값 — 없으면 Workers Builds의 wrangler preview 가 실패한다', () => {
+  const toml = read('wrangler.toml');
+  assert.match(toml, /^previews\s*=\s*\{\s*\}\s*$/m, 'previews = { } 빈 블록');
+  // 프로덕션 설정을 미리보기에 물려주지 않는다: 하위 테이블·preview_urls 없음
+  assert.ok(!/^\s*\[previews(\.|\])/m.test(toml), 'previews 하위 테이블 없음');
+  assert.ok(!/^\s*preview_urls\s*=/m.test(toml), 'preview_urls 미설정(workers_dev=true 기본값)');
+  // 라우트는 여전히 없음
+  assert.ok(!/^\s*routes\s*=|^\s*custom_domain\s*=|^\s*\[\[?routes\]\]?/m.test(toml), 'routes/custom_domain 없음');
+  const preflight = read('scripts/deploy-preflight.sh');
+  assert.match(preflight, /previews/);
+});
+
 test('README: 배포 환경 검증 상태를 로컬/모의 vs 실제 Cloudflare로 분리하고 검토 피드백 반영 내역을 공개용 표현으로 담는다', () => {
   const md = read('README.md');
   assert.match(md, /로컬·모의/);
