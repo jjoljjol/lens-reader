@@ -6,7 +6,7 @@
  */
 import '../../public/lens-core.js';
 import '../../public/cartridges.js';
-import { GuardError } from './security.js';
+import { GuardError, isIpLiteral, isPublicIp, resolveHostIps, assertPublicIps } from './security.js';
 
 const LensCore = globalThis.LensCore;
 const FL = LensCore.FactLock;
@@ -222,6 +222,96 @@ export function sanitizeOpenRouterModel(model) {
   const m = String(model || '').trim();
   if (m && m.length <= 80 && /^[A-Za-z0-9._:\/-]+$/.test(m)) return m;
   return null;
+}
+
+/* ── 커스텀 OpenAI 호환 엔드포인트 (BYO 확장) ─────────────
+ * 공개 기본 경로는 그대로다. 사용자가 직접 base URL+키를 넣은 경우에만
+ * 그 엔드포인트를 호출한다(예: 개인 라우터). SSRF 방어: https만, userinfo·
+ * 비표준 포트 금지, 내부 호스트명·사설 IP 차단, DoH로 해석한 IP가 전부
+ * 공인 IP인지 확인한 뒤에만 호출한다. 리다이렉트는 따라가지 않는다. */
+const CUSTOM_BLOCKED_SUFFIXES = ['.local', '.internal', '.intranet', '.lan', '.home', '.corp'];
+export function validateCustomEndpoint(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed || trimmed.length > 512) {
+    throw new GuardError('invalid_endpoint', '커스텀 엔드포인트 주소가 올바르지 않습니다.', 400);
+  }
+  let u;
+  try { u = new URL(trimmed); } catch (e) {
+    throw new GuardError('invalid_endpoint', '커스텀 엔드포인트는 https:// 로 시작하는 주소여야 합니다.', 400);
+  }
+  if (u.protocol !== 'https:') {
+    throw new GuardError('invalid_endpoint', '커스텀 엔드포인트는 https 주소만 허용합니다.', 400);
+  }
+  if (u.username || u.password) {
+    throw new GuardError('invalid_endpoint', '사용자 정보(user:pass@)가 들어간 주소는 허용하지 않습니다.', 400);
+  }
+  if (u.port && u.port !== '443') {
+    throw new GuardError('invalid_endpoint', '커스텀 엔드포인트는 443 포트만 허용합니다.', 400);
+  }
+  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  if (!host || host === 'localhost' || CUSTOM_BLOCKED_SUFFIXES.some((s) => host.endsWith(s))) {
+    throw new GuardError('ssrf_blocked', '로컬·내부 호스트는 커스텀 엔드포인트로 쓸 수 없습니다.', 400);
+  }
+  const bare = host.replace(/^\[|\]$/g, '');
+  if (isIpLiteral(bare) && !isPublicIp(bare)) {
+    throw new GuardError('ssrf_blocked', '내부·사설 네트워크 주소는 커스텀 엔드포인트로 쓸 수 없습니다.', 400);
+  }
+  u.hash = '';
+  u.search = '';
+  const base = u.toString().replace(/\/$/, '');
+  return base.endsWith('/chat/completions') ? base : base + '/chat/completions';
+}
+
+export async function callCustomEndpoint({ apiKey, baseUrl, model, messages, maxTokens = 1800, temperature = 0.2, fetchImpl = fetch, timeoutMs = 30000 }) {
+  const key = String(apiKey || '').trim();
+  if (!key || key.length > 220 || /[\s\r\n]/.test(key)) {
+    throw new GuardError('invalid_key', '커스텀 엔드포인트 키 형식이 올바르지 않습니다.', 400);
+  }
+  const endpoint = validateCustomEndpoint(baseUrl);
+  // DNS 재바인딩 방어: 이름이 가리키는 IP가 전부 공인 IP일 때만 호출한다.
+  const host = new URL(endpoint).hostname;
+  assertPublicIps(host, await resolveHostIps(host, { fetchImpl }));
+  const chosenModel = sanitizeOpenRouterModel(model) || 'auto';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetchImpl(endpoint, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'authorization': 'Bearer ' + key, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: chosenModel, messages, max_tokens: maxTokens, temperature }),
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    clearTimeout(timer);
+    if (e && e.name === 'AbortError') throw new GuardError('timeout', '커스텀 엔드포인트 응답이 30초 안에 오지 않았습니다.', 504);
+    throw new GuardError('ai_error', '커스텀 엔드포인트에 연결하지 못했습니다.', 502);
+  }
+  try {
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) throw new GuardError('invalid_key', '커스텀 엔드포인트 키가 올바르지 않거나 권한이 없습니다.', 401);
+      if (res.status === 429) throw new GuardError('ai_rate_limited', '커스텀 엔드포인트 요청 한도에 걸렸습니다. 잠시 후 다시 시도하세요.', 429);
+      throw new GuardError('ai_error', `커스텀 엔드포인트가 ${res.status} 응답을 보냈습니다.`, 502);
+    }
+    const data = await res.json();
+    const content = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
+    if (typeof content !== 'string' || !content.trim()) throw new GuardError('ai_error', '커스텀 엔드포인트가 빈 응답을 보냈습니다.', 502);
+    return content;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function byoModel(byok, env) {
+  if (byok && byok.provider === 'custom') return sanitizeOpenRouterModel(byok.model) || 'auto';
+  return sanitizeOpenRouterModel(byok && byok.model) || sanitizeOpenRouterModel(env.OPENROUTER_MODEL) || DEFAULT_OPENROUTER_MODEL;
+}
+function callByo(byok, model, msgs, opts) {
+  if (byok.provider === 'custom') {
+    return callCustomEndpoint({ apiKey: byok.key, baseUrl: byok.baseUrl, model, messages: msgs, ...opts });
+  }
+  return callOpenRouter({ apiKey: byok.key, model, messages: msgs, ...opts });
 }
 
 export async function callOpenRouter({ apiKey, model, messages, maxTokens = 1800, temperature = 0.2, fetchImpl = fetch, timeoutMs = 30000 }) {
@@ -523,12 +613,10 @@ export async function extractFact({ text, source, env = {}, byok = null, fetchIm
     throw new GuardError('ai_unavailable', '무료 AI 경로가 아직 연결되지 않았습니다. 내 OpenRouter 키를 입력해 계속할 수 있습니다.', 503);
   }
   const messages = buildFactMessages({ title: source.title, url: source.url, lang: source.lang, text });
-  const model = byok
-    ? (sanitizeOpenRouterModel(byok.model) || sanitizeOpenRouterModel(env.OPENROUTER_MODEL) || DEFAULT_OPENROUTER_MODEL)
-    : (env.AI_MODEL || DEFAULT_AI_MODEL);
+  const model = byok ? byoModel(byok, env) : (env.AI_MODEL || DEFAULT_AI_MODEL);
   const call = async (msgs) => {
     if (byok) {
-      return callOpenRouter({ apiKey: byok.key, model, messages: msgs, maxTokens: 2200, temperature: 0.1, fetchImpl });
+      return callByo(byok, model, msgs, { maxTokens: 2200, temperature: 0.1, fetchImpl });
     }
     await ensureBudget();
     return callWorkersAI(env, msgs, { maxTokens: 2200, temperature: 0.1 });
@@ -550,7 +638,7 @@ export async function extractFact({ text, source, env = {}, byok = null, fetchIm
     parsed = parseJsonLoose(rawText);
   }
   const { fact, dropped } = verifyAndBuildFact(parsed, { text, source });
-  return { fact, dropped, model, mode: byok ? 'openrouter' : 'workers-ai' };
+  return { fact, dropped, model, mode: byok ? (byok.provider === 'custom' ? 'custom' : 'openrouter') : 'workers-ai' };
 }
 
 /* ── 렌즈 렌더링 + Fact-Lock 게이트(1회 재시도) ──────────── */
@@ -559,14 +647,12 @@ export async function renderLens({ fact, cartridge, env = {}, byok = null, fetch
     throw new GuardError('ai_unavailable', '무료 AI 경로가 아직 연결되지 않았습니다. 내 OpenRouter 키를 입력해 계속할 수 있습니다.', 503);
   }
   const messages = buildRenderMessages({ fact, cartridge });
-  const model = byok
-    ? (sanitizeOpenRouterModel(byok.model) || sanitizeOpenRouterModel(env.OPENROUTER_MODEL) || DEFAULT_OPENROUTER_MODEL)
-    : (env.AI_MODEL || DEFAULT_AI_MODEL);
+  const model = byok ? byoModel(byok, env) : (env.AI_MODEL || DEFAULT_AI_MODEL);
   let calls = 0;
   const call = async (msgs) => {
     calls += 1;
     if (byok) {
-      return callOpenRouter({ apiKey: byok.key, model, messages: msgs, maxTokens: 1800, temperature: 0.4, fetchImpl });
+      return callByo(byok, model, msgs, { maxTokens: 1800, temperature: 0.4, fetchImpl });
     }
     await ensureBudget();
     return callWorkersAI(env, msgs, { maxTokens: 1800, temperature: 0.4 });
@@ -597,5 +683,5 @@ export async function renderLens({ fact, cartridge, env = {}, byok = null, fetch
       : '재시도 후에도 Fact-Lock 불일치 — 결과를 숨기지 않고 경고로 표시';
   }
 
-  return { rendering: text, analysis, gate: analysis.status, retried, calls, note, model, mode: byok ? 'openrouter' : 'workers-ai' };
+  return { rendering: text, analysis, gate: analysis.status, retried, calls, note, model, mode: byok ? (byok.provider === 'custom' ? 'custom' : 'openrouter') : 'workers-ai' };
 }

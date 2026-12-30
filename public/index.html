@@ -100,9 +100,18 @@
       <p class="muted small hidden" id="shareNote" role="note"></p>
 
       <details class="byo" id="byoDetails">
-        <summary>🔑 API 키 설정 (계속 쓰기) — 내 OpenRouter API 키 <span class="muted small">(선택 · 기본은 페이지 메모리에만 보관, 창을 닫으면 삭제)</span></summary>
+        <summary>🔑 API 키 설정 (계속 쓰기) — 내 API 키 <span class="muted small">(선택 · 기본은 페이지 메모리에만 보관, 창을 닫으면 삭제)</span></summary>
         <div class="byo-grid">
-          <label class="field field-key"><span>OpenRouter API Key</span>
+          <label class="field field-provider"><span>제공자</span>
+            <select id="byoProvider">
+              <option value="openrouter">OpenRouter</option>
+              <option value="custom">커스텀 엔드포인트 (OpenAI 호환)</option>
+            </select>
+          </label>
+          <label class="field field-baseurl hidden" id="byoBaseUrlField"><span>Base URL</span>
+            <input id="byoBaseUrl" type="url" placeholder="https://personal-ai-router.jbpark1121.workers.dev/v1" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field field-key"><span>API Key</span>
             <input id="byoKey" type="password" placeholder="sk-or-v1-…" autocomplete="off" spellcheck="false">
           </label>
           <label class="field field-model"><span>모델</span>

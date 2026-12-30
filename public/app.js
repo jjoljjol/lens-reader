@@ -495,7 +495,18 @@
     var headers = { 'content-type': 'application/json', accept: 'application/json' };
     var keyEl = $('#byoKey');
     var key = keyEl ? (keyEl.value || '').trim() : '';
-    if (key) headers['x-openrouter-key'] = key;
+    if (key) {
+      headers['x-openrouter-key'] = key;
+      var modelEl = $('#byoModel');
+      if (modelEl && (modelEl.value || '').trim() && body && typeof body === 'object') {
+        body = Object.assign({}, body, { model: modelEl.value.trim() });
+      }
+      var provEl = $('#byoProvider');
+      var baseEl = $('#byoBaseUrl');
+      if (provEl && provEl.value === 'custom' && baseEl && (baseEl.value || '').trim()) {
+        headers['x-byo-base-url'] = baseEl.value.trim();
+      }
+    }
     try {
       var res = await fetch(apiUrl(path), { method: 'POST', headers: headers, body: JSON.stringify(body), signal: ctrl.signal });
       // 무료 경로 응답이 남은 일일 무료 변환 횟수 헤더를 주면 즉시 UI 슬롯에 반영한다
@@ -1448,10 +1459,24 @@
   }
 
   /* ── BYO 키 (기본 페이지 메모리 · 명시적 체크 시에만 localStorage) ── */
+  function syncByoProvider() {
+    var provEl = $('#byoProvider');
+    var custom = !!(provEl && provEl.value === 'custom');
+    var field = $('#byoBaseUrlField');
+    if (field) field.classList.toggle('hidden', !custom);
+    var modelEl = $('#byoModel');
+    if (modelEl) modelEl.placeholder = custom ? 'auto' : 'openai/gpt-4o-mini';
+  }
+
   function loadByo() {
     var loaded = BYO ? BYO.load() : { key: '', model: '', remembered: false, migrated: false };
     $('#byoKey').value = loaded.key || '';
-    $('#byoModel').value = loaded.model || 'openai/gpt-4o-mini';
+    $('#byoModel').value = loaded.model || (loaded.provider === 'custom' ? 'auto' : 'openai/gpt-4o-mini');
+    var provEl = $('#byoProvider');
+    if (provEl) provEl.value = loaded.provider === 'custom' ? 'custom' : 'openrouter';
+    var baseEl = $('#byoBaseUrl');
+    if (baseEl) baseEl.value = loaded.baseUrl || '';
+    syncByoProvider();
     var rem = $('#byoRemember');
     if (rem) rem.checked = !!loaded.remembered;
     var note = $('#byoMigrated');
@@ -1461,13 +1486,21 @@
   function saveByo() {
     var k = ($('#byoKey').value || '').trim();
     var m = ($('#byoModel').value || '').trim();
+    var provEl = $('#byoProvider');
+    var provider = provEl && provEl.value === 'custom' ? 'custom' : 'openrouter';
+    var baseEl = $('#byoBaseUrl');
+    var baseUrl = baseEl ? (baseEl.value || '').trim() : '';
+    if (provider === 'custom' && k && !/^https:\/\//i.test(baseUrl)) {
+      toast('커스텀 엔드포인트는 https:// 로 시작하는 Base URL이 필요합니다');
+      return;
+    }
     var remEl = $('#byoRemember');
     var remember = !!(remEl && remEl.checked);
     if (!BYO) {
       toast(k ? '키를 이 페이지 메모리에만 보관합니다 (탭을 닫으면 사라짐)' : '키를 비웠습니다 — 무료 경로를 사용합니다');
       return;
     }
-    var r = BYO.save({ key: k, model: m, remember: remember });
+    var r = BYO.save({ key: k, model: m, provider: provider, baseUrl: baseUrl, remember: remember });
     var note = $('#byoMigrated');
     if (note) note.classList.add('hidden');
     if (r.persistFailed) {
@@ -1486,6 +1519,11 @@
   function clearByo() {
     if (BYO) BYO.clear();
     $('#byoKey').value = '';
+    var baseEl = $('#byoBaseUrl');
+    if (baseEl) baseEl.value = '';
+    var provEl = $('#byoProvider');
+    if (provEl) provEl.value = 'openrouter';
+    syncByoProvider();
     var remEl = $('#byoRemember');
     if (remEl) remEl.checked = false;
     var note = $('#byoMigrated');
@@ -1642,6 +1680,8 @@
       }
     });
     $('#byoSave').addEventListener('click', saveByo);
+    var provEl = $('#byoProvider');
+    if (provEl) provEl.addEventListener('change', syncByoProvider);
     $('#byoClear').addEventListener('click', clearByo);
     var openByoBtn = $('#openByoBtn');
     if (openByoBtn) openByoBtn.addEventListener('click', openByoPanel);

@@ -13,7 +13,7 @@ import {
   GuardError, LIMITS, validateUrl, fetchAndExtract,
 } from './security.js';
 import {
-  extractFact, renderLens, getCartridge, sanitizeOpenRouterModel, DEFAULT_AI_MODEL, DEFAULT_OPENROUTER_MODEL,
+  extractFact, renderLens, getCartridge, sanitizeOpenRouterModel, validateCustomEndpoint, DEFAULT_AI_MODEL, DEFAULT_OPENROUTER_MODEL,
 } from './ai.js';
 
 const LensCore = globalThis.LensCore;
@@ -320,17 +320,25 @@ function quotaHeaders(ensureBudget) {
   };
 }
 
-/* ── BYO OpenRouter 키 (요청 1회성, 저장·로그 금지) ──────── */
+/* ── BYO 키 (요청 1회성, 저장·로그 금지) ──────────────────
+ * 기본은 OpenRouter. x-byo-base-url 헤더가 있으면 커스텀 OpenAI 호환
+ * 엔드포인트로 본다(예: 개인 라우터). 주소 검증은 validateCustomEndpoint가
+ * 맡고, 공개 무료 경로에는 어떤 경우에도 붙지 않는다. */
 function getByo(request, body, env) {
   const raw = request.headers.get('x-openrouter-key');
   const key = (raw || '').trim();
   if (!key) return null;
   if (key.length > 220 || /[\s\r\n]/.test(key)) {
-    throw new GuardError('invalid_key', 'OpenRouter 키 형식이 올바르지 않습니다.', 400);
+    throw new GuardError('invalid_key', 'API 키 형식이 올바르지 않습니다.', 400);
   }
   const requestedModel = body && typeof body.model === 'string' ? body.model : '';
+  const baseUrl = (request.headers.get('x-byo-base-url') || '').trim();
+  if (baseUrl) {
+    validateCustomEndpoint(baseUrl); // 형식·SSRF 사전 검증(호출 시 재검증)
+    return { key, model: sanitizeOpenRouterModel(requestedModel) || 'auto', provider: 'custom', baseUrl };
+  }
   const model = sanitizeOpenRouterModel(requestedModel) || sanitizeOpenRouterModel(env.OPENROUTER_MODEL) || DEFAULT_OPENROUTER_MODEL;
-  return { key, model };
+  return { key, model, provider: 'openrouter' };
 }
 
 /* ── 엔드포인트 ─────────────────────────────────────────── */
@@ -343,7 +351,7 @@ function handleHealth(env) {
       workersAi: !!(env.AI && typeof env.AI.run === 'function'),
       model: env.AI_MODEL || DEFAULT_AI_MODEL,
       openrouterDefaultModel: env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
-      byoProvider: 'openrouter',
+      byoProvider: 'openrouter+custom',
     },
     storage: {
       edgeCache: !!getEdgeCache(),
@@ -453,7 +461,7 @@ async function handleApi(request, env, url) {
       headers: {
         ...corsHeaders(origin, env, selfOrigin),
         'access-control-allow-methods': 'GET, POST, OPTIONS',
-        'access-control-allow-headers': 'content-type, x-openrouter-key',
+        'access-control-allow-headers': 'content-type, x-openrouter-key, x-byo-base-url',
         'access-control-max-age': '600',
         'x-robots-tag': 'noindex, nofollow',
       },

@@ -26,7 +26,7 @@
   function createStore(opts) {
     opts = opts || {};
     var storage = opts.storage || null;
-    var memory = { key: '', model: '', remembered: false };
+    var memory = { key: '', model: '', provider: 'openrouter', baseUrl: '', remembered: false };
 
     function load() {
       var migrated = false;
@@ -36,13 +36,17 @@
         try {
           var parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && typeof parsed.key === 'string') {
-            persisted = { key: parsed.key, model: typeof parsed.model === 'string' ? parsed.model : '' };
+            persisted = { key: parsed.key, model: typeof parsed.model === 'string' ? parsed.model : '',
+              provider: parsed.provider === 'custom' ? 'custom' : 'openrouter',
+              baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '' };
           }
         } catch (e) { persisted = null; }
       }
       if (persisted) {
         memory.key = persisted.key;
         memory.model = persisted.model;
+        memory.provider = persisted.provider;
+        memory.baseUrl = persisted.baseUrl;
         memory.remembered = true;
       } else {
         var legacyKey = safeGet(storage, LEGACY_KEY);
@@ -57,7 +61,7 @@
       // 구버전 영구 저장 키는 항상 지운다(기본은 메모리)
       safeRemove(storage, LEGACY_KEY);
       safeRemove(storage, LEGACY_MODEL);
-      return { key: memory.key, model: memory.model, remembered: memory.remembered, migrated: migrated };
+      return { key: memory.key, model: memory.model, provider: memory.provider, baseUrl: memory.baseUrl, remembered: memory.remembered, migrated: migrated };
     }
 
     function save(input) {
@@ -67,11 +71,13 @@
       var remember = !!input.remember;
       memory.key = key;
       memory.model = model;
+      memory.provider = input.provider === 'custom' ? 'custom' : 'openrouter';
+      memory.baseUrl = String(input.baseUrl || '').trim();
       memory.remembered = remember && !!key;
       safeRemove(storage, LEGACY_KEY);
       safeRemove(storage, LEGACY_MODEL);
       if (remember && key) {
-        var ok = safeSet(storage, KEY_PERSIST, JSON.stringify({ key: key, model: model }));
+        var ok = safeSet(storage, KEY_PERSIST, JSON.stringify({ key: key, model: model, provider: memory.provider, baseUrl: memory.baseUrl }));
         if (!ok) {
           memory.remembered = false;
           return { remembered: false, persistFailed: true };
@@ -85,6 +91,8 @@
     function clear() {
       memory.key = '';
       memory.model = '';
+      memory.provider = 'openrouter';
+      memory.baseUrl = '';
       memory.remembered = false;
       safeRemove(storage, KEY_PERSIST);
       safeRemove(storage, LEGACY_KEY);
@@ -95,7 +103,7 @@
       load: load,
       save: save,
       clear: clear,
-      snapshot: function () { return { key: memory.key, model: memory.model, remembered: memory.remembered }; }
+      snapshot: function () { return { key: memory.key, model: memory.model, provider: memory.provider, baseUrl: memory.baseUrl, remembered: memory.remembered }; }
     };
   }
 
