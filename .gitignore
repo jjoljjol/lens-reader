@@ -9,3 +9,6 @@ tmp/
 __pycache__/
 *.pyc
 screenshots/
+
+# Capacitor Android 번들용 생성 폴더 (public/ 에서 생성 · npm run cap:web)
+capacitor-web/
