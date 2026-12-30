@@ -245,17 +245,59 @@
   }
 
   /* ── 상태 표시 · 토스트 ─────────────────────────────────── */
+  /* 실서버(Cloudflare Workers AI) 판별: /api/health 의 ai.workersAi=true 는 로컬 dev-server 목 AI도
+   * true 이므로, 모델 이름이 목(mock-heuristic · dev-server)이 아닐 때만 실서버로 본다. */
+  var FREE_DAILY_APPROX_DEFAULT = 114;
+  function freeDailyApprox() {
+    var lim = (state.health && state.health.limits) || {};
+    var n = Number(lim.dailyFreeCallsApprox);
+    return (n > 0) ? n : FREE_DAILY_APPROX_DEFAULT;
+  }
+  function freeLimitNotice() {
+    return '무료 AI는 일일 한도가 낮습니다(전체 사용자 합산 약 ' + freeDailyApprox() + '회/일). 계속 사용하시려면 OpenRouter API 키(BYO)를 설정해 주세요.';
+  }
+  function isRealWorkersAi() {
+    var h = state.health || {};
+    var ai = h.ai || {};
+    if (!state.online || !ai.workersAi) return false;
+    var m = String(ai.model || '');
+    if (!m || /mock|dev-server|heuristic/i.test(m)) return false;
+    return true;
+  }
+  function syncFreeLimitText() {
+    var els = document.querySelectorAll('[data-free-approx]');
+    var n = String(freeDailyApprox());
+    for (var i = 0; i < els.length; i++) els[i].textContent = n;
+  }
+  function renderVerifyStatus() {
+    var box = $('#verifyStatus');
+    if (!box) return;
+    if (isRealWorkersAi()) {
+      var model = (state.health && state.health.ai && state.health.ai.model) || 'Workers AI';
+      box.innerHTML =
+        '<div class="vs-row ok"><span class="vs-dot" aria-hidden="true"></span><span class="vs-text"><b>실서버 연결됨 · Workers AI</b> — Cloudflare Workers <code>/api/health</code> 실응답 확인 · 무료 경로 모델 <code>' + esc(model) + '</code> · KV/캐시 바인딩 활성</span></div>' +
+        '<div class="vs-row pending"><span class="vs-dot" aria-hidden="true"></span><span class="vs-text"><b>커스텀 도메인 보류</b> — <code>reader.aicelllab.com</code> 연결은 2027-01-05 AdSense 재확인 이후로 보류(기본 테스트 배포는 <code>workers.dev</code>/<code>pages.dev</code>).</span></div>';
+      return;
+    }
+    box.innerHTML =
+      '<div class="vs-row ok"><span class="vs-dot" aria-hidden="true"></span><span class="vs-text"><b>로컬·모의 환경 검증 완료</b> — Node 단위·통합 테스트(목 fetch/KV/AI) + Playwright E2E(dev-server 목 AI) 통과</span></div>' +
+      '<div class="vs-row pending"><span class="vs-dot" aria-hidden="true"></span><span class="vs-text"><b>실제 Cloudflare 런타임 미검증</b> — HTMLRewriter 추출 · Workers AI/OpenRouter 실호출 · DoH · KV는 배포 후 첫 E2E로 실측 예정. 커스텀 도메인 <code>reader.aicelllab.com</code> 연결은 2027-01-05 AdSense 재확인 이후로 보류(기본 테스트 배포는 <code>workers.dev</code>/<code>pages.dev</code>).</span></div>';
+  }
   function renderStatus() {
     var el = $('#apiStatus');
+    var real = isRealWorkersAi();
     el.className = 'status-pill ' + (state.online ? 'online' : 'offline');
-    el.querySelector('.label').textContent = state.online ? 'AI 서버 연결됨' : '로컬 체험 모드';
-    el.title = state.online
-      ? ('Worker API 연결 · 무료 경로 모델 ' + ((state.health && state.health.ai && state.health.ai.model) || '-'))
-      : '서버 없이 내장 샘플·텍스트 붙여넣기 체험만 동작합니다';
+    el.querySelector('.label').textContent = real ? '실서버 연결됨' : (state.online ? '로컬 모의 서버' : '로컬 체험 모드');
+    el.title = real
+      ? ('Cloudflare Workers 실서버 연결 · Workers AI 무료 경로 모델 ' + ((state.health && state.health.ai && state.health.ai.model) || '-'))
+      : (state.online ? '로컬 dev-server(목 AI) 연결 — 실서버 아님' : '서버 없이 내장 샘플·텍스트 붙여넣기 체험만 동작합니다');
     renderQuota();
+    renderVerifyStatus();
+    syncFreeLimitText();
   }
 
-  /* 일일 무료 변환 남은 횟수 슬롯: 서버 헤더(실수치) → 서버 예산 기반 추정 → 오프라인 안내 배지 */
+  /* 일일 무료 변환 남은 횟수 슬롯: 서버 헤더(실수치) → 서버 예산 기반 추정 → 오프라인 안내 배지
+   * 무료 한도가 낮다는 점과 계속 쓰려면 OpenRouter API 키(BYO)를 설정해야 한다는 안내를 늘 함께 둔다. */
   function renderQuota() {
     var el = $('#quotaPill');
     if (!el) return;
@@ -267,19 +309,19 @@
     }
     if (state.quota && state.quota.remaining != null) {
       el.className = 'quota-pill live';
-      el.textContent = '오늘 무료 변환 ' + state.quota.remaining + '회 남음';
-      el.title = '무료 Workers AI 경로 기준(하루 약 ' + (state.quota.limit != null ? state.quota.limit : '?') + '회 추정) · OpenRouter BYO 키는 별도';
+      el.textContent = '오늘 무료 변환 ' + state.quota.remaining + '회 남음 · 계속 쓰려면 API 키';
+      el.title = freeLimitNotice() + ' (무료 Workers AI 경로 기준, 하루 약 ' + (state.quota.limit != null ? state.quota.limit : freeDailyApprox()) + '회 추정 · OpenRouter BYO 키는 별도)';
       return;
     }
     var lim = (state.health && state.health.limits) || {};
     if (lim.dailyFreeCallsApprox) {
       el.className = 'quota-pill';
-      el.textContent = '무료 변환 하루 최대 약 ' + lim.dailyFreeCallsApprox + '회';
-      el.title = '서버 일일 Neurons 예산 기준 추정 · 실제 남은 횟수는 첫 무료 변환 후 표시';
+      el.textContent = '무료 변환 하루 최대 약 ' + lim.dailyFreeCallsApprox + '회 · 계속 쓰려면 API 키';
+      el.title = freeLimitNotice() + ' (서버 일일 Neurons 예산 기준 추정 · 실제 남은 횟수는 첫 무료 변환 후 표시)';
     } else {
       el.className = 'quota-pill';
       el.textContent = '무료 한도 확인 중';
-      el.title = '';
+      el.title = freeLimitNotice();
     }
   }
 
@@ -335,7 +377,7 @@
     not_html: 'HTML 문서가 아닙니다',
     blocked_domain: '옵트아웃된 도메인입니다',
     rate_limited: '요청이 너무 잦습니다',
-    budget_exhausted: '오늘의 무료 AI 한도를 다 썼습니다',
+    budget_exhausted: '오늘의 무료 AI 한도를 다 썼습니다 — API 키를 설정하면 계속 쓸 수 있습니다',
     custom_requires_byo: '내 말투 AI 렌더는 OpenRouter BYO 키 전용입니다',
     ai_unavailable: '무료 AI 경로가 연결되지 않았습니다',
     ai_error: 'AI 처리 중 문제가 있었습니다',
@@ -360,16 +402,20 @@
       actions.push('<button type="button" class="btn primary small" data-err-action="sample">📄 예시로 보기</button>');
       actions.push('<button type="button" class="btn ghost small" data-err-action="paste">📋 텍스트 붙여넣기</button>');
     } else if (code === 'budget_exhausted' || code === 'ai_unavailable' || code === 'ai_rate_limited' || code === 'ai_credit' || code === 'invalid_key' || code === 'custom_requires_byo') {
-      actions.push('<button type="button" class="btn primary small" data-err-action="byo">🔑 OpenRouter 키 입력</button>');
+      actions.push('<button type="button" class="btn primary small" data-err-action="byo">🔑 API 키 설정 (계속 쓰기)</button>');
       actions.push('<button type="button" class="btn ghost small" data-err-action="sample">📄 예시로 보기</button>');
     } else {
       actions.push('<button type="button" class="btn ghost small" data-err-action="sample">📄 예시로 보기</button>');
     }
+    var byoHint = (code === 'budget_exhausted' || code === 'ai_unavailable' || code === 'custom_requires_byo' || code === 'ai_rate_limited' || code === 'ai_credit' || code === 'invalid_key')
+      ? '<p class="err-hint">💡 ' + esc(freeLimitNotice()) + '</p>'
+      : '';
     box.innerHTML =
       '<div class="err-ico" aria-hidden="true">' + (code === 'offline' ? '📴' : '⚠️') + '</div>' +
       '<div class="err-main">' +
         '<div class="err-title">' + esc(ERR_TITLES[code] || '처리하지 못했습니다') + (code ? '<span class="err-code">' + esc(code) + '</span>' : '') + '</div>' +
         '<p class="err-msg">' + esc(msg) + '</p>' +
+        byoHint +
         (actions.length ? '<div class="err-actions">' + actions.join('') + '</div>' : '') +
       '</div>';
   }
@@ -396,7 +442,7 @@
   function promptCustomRequiresByo() {
     showError({
       code: 'custom_requires_byo',
-      message: '내 말투 AI 렌더는 OpenRouter BYO 키 전용입니다. 🔑 OpenRouter 키를 입력한 뒤 다시 시도해 주세요.'
+      message: '내 말투 AI 렌더는 OpenRouter BYO 키 전용입니다. ' + freeLimitNotice() + ' OpenRouter 키를 입력한 뒤 다시 시도해 주세요.'
     });
     openByoPanel();
   }
@@ -709,7 +755,11 @@
       }
       if (rm.retried) flags.push('<span class="flag warn">↻ Fact-Lock 재시도 1회</span>');
     }
-    flags.push('<span class="flag env" id="envFlag" title="로컬·모의 환경(목 API)에서 검증. 실제 Cloudflare 런타임은 배포 후 첫 E2E로 검증 예정">🧪 로컬·모의 검증 · CF 실런타임 미검증</span>');
+    if (isRealWorkersAi()) {
+      flags.push('<span class="flag ok" id="envFlag" title="Cloudflare Workers 실서버 /api/health 실응답 확인 · Workers AI 무료 경로">☁ 실서버 연결됨 · Workers AI</span>');
+    } else {
+      flags.push('<span class="flag env" id="envFlag" title="로컬·모의 환경(목 API)에서 검증. 실제 Cloudflare 런타임은 배포 후 첫 E2E로 검증 예정">🧪 로컬·모의 검증 · CF 실런타임 미검증</span>');
+    }
     $('#resultFlags').innerHTML = flags.join('');
   }
 
@@ -730,7 +780,9 @@
         '. 수치·단위·조건·표지 보존까지만 보장하며, 렌더링은 원문의 대체물이 아닌 읽기 보조입니다.' +
         (rm.note ? ' · ' + rm.note : '');
     }
-    note += ' · 검증 환경: 로컬·모의 테스트 통과, 실제 Cloudflare 런타임은 배포 후 미검증.';
+    note += isRealWorkersAi()
+      ? ' · 검증 환경: Cloudflare Workers 실서버(Workers AI) /api/health 실응답 기준.'
+      : ' · 검증 환경: 로컬·모의 테스트 통과, 실제 Cloudflare 런타임은 배포 후 미검증.';
     $('#resultNote').textContent = note;
   }
 
@@ -1408,6 +1460,7 @@
     } else {
       toast('키를 비웠습니다 — 무료 경로를 사용합니다');
     }
+    syncByoNotice();
   }
 
   function clearByo() {
@@ -1417,7 +1470,27 @@
     if (remEl) remEl.checked = false;
     var note = $('#byoMigrated');
     if (note) note.classList.add('hidden');
+    syncByoNotice();
     toast('입력·저장된 OpenRouter 키를 모두 지웠습니다');
+  }
+
+  /* 무료 한도 안내(#freeLimitNote)를 BYO 키 설정 여부에 맞춰 바꾼다 */
+  var freeNoteDefaultHtml = null;
+  function syncByoNotice() {
+    var note = $('#freeLimitNote');
+    if (!note) return;
+    var sp = note.querySelector('span');
+    if (freeNoteDefaultHtml === null) freeNoteDefaultHtml = sp ? sp.innerHTML : '';
+    var set = hasByoKey();
+    note.classList.toggle('is-set', set);
+    if (sp) {
+      sp.innerHTML = set
+        ? '✅ <b>OpenRouter API 키가 설정되었습니다</b> — 무료 AI 한도와 상관없이 계속 사용할 수 있습니다.'
+        : freeNoteDefaultHtml;
+    }
+    var btn = $('#openByoBtn');
+    if (btn) btn.textContent = set ? '🔑 API 키 변경' : '🔑 API 키 설정 (계속 쓰기)';
+    syncFreeLimitText();
   }
 
   /* ── 모드 전환 ──────────────────────────────────────────── */
@@ -1550,6 +1623,8 @@
     });
     $('#byoSave').addEventListener('click', saveByo);
     $('#byoClear').addEventListener('click', clearByo);
+    var openByoBtn = $('#openByoBtn');
+    if (openByoBtn) openByoBtn.addEventListener('click', openByoPanel);
     var remEl = $('#byoRemember');
     if (remEl) remEl.addEventListener('change', saveByo); // 체크 해제 즉시 localStorage에서 삭제
   }
@@ -1584,6 +1659,7 @@
   function init() {
     loadTheme();
     loadByo();
+    syncByoNotice();
     reloadCustomCarts();
     bind();
     initPwa();

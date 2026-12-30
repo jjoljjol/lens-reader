@@ -38,7 +38,7 @@ python3 scripts/screenshot.py  # Playwright Chromium E2E + 스크린샷 (desktop
 - **단위 테스트** (`tests/`): SSRF 차단 30+ 케이스, 리다이렉트 4회 차단·사설 IP 재검증, 2MB/타임아웃/noai/robots, HTML escape, Fact-Lock 숫자 훼손·금지어·불확실성 표지, 프로토타입 6/6·11/11·6/6·4/4 재현, Worker 엔드포인트 통합(모의), 리뷰 의견 반영 메타(헤지·3줄 행동·비유 표시·압축 기준), 검증 범위 상수, 배포 기준(커스텀 도메인 보류) 정적 검사 등.
 - **E2E 검증 결과** (`scripts/screenshot.py`, 콘솔 에러 0): 샘플 로드 → `팩트 6/6 일치 · 숫자·단위 11/11 · 조건 6/6 · 불확실성 4/4` → 검증 범위·압축 기준·AI 재작성 고지·원문 링크·검증 환경 배지 확인 → 렌즈 전환(worker) → 클레임 점프 펄스 → friendly 비유 1개 표시 확인 → `.md` 내려받기 → 모바일 390px 가로 넘침 0 → 붙여넣기(3 claims, `팩트 3/3`) → 로컬 렌즈 전환 → **오프라인 모드**(정적만 서빙: 샘플 동작 + URL 입력 시 `offline` 안내 + 붙여넣기 진입) → **AI 모드 UI 흐름**(`/api/fact`·`/api/render` 응답을 route로 주입: Workers AI 배지·렌즈 전환 재렌더·`budget_exhausted` 오류 → BYO 키 패널 포커스 · **내 말투 BYO 없음 → `custom_requires_byo` 안내 + 키 입력란 포커스 + 서버 호출 0** · **공유 시트 `?text=` → `#shareNote` 공유 로그 안내 표시**). `file://`로 `public/index.html` 직접 열어도 내장 샘플이 동작하고 콘솔 에러 0.
 - **스크린샷(v2)**: `python3 scripts/screenshot.py` → `screenshots/url_reader_desktop_v2.png` · `url_reader_mobile_v2.png` (보너스: `url_reader_landing_desktop_v2.png` · `url_reader_landing_mobile_v2.png` · `url_reader_paste_mobile_v2.png`). 저장소에는 미포함(`.gitignore`).
-- **검증 환경 구분**: 위 테스트·E2E는 모두 **로컬·모의 환경**(Mock fetch/KV/AI, dev-server 목 AI) 근거다. **실제 Cloudflare 런타임**(HTMLRewriter 추출, 실제 Workers AI/OpenRouter 호출, DoH, KV)은 **아직 미검증**이며 배포 후 첫 E2E로 실측한다. UI에는 결과 플래그(`🧪 로컬·모의 검증 · CF 실런타임 미검증`)·푸터 `#verifyStatus`·결과 노트로, README에는 이 절과 6·9절로 분리 표기한다.
+- **검증 환경 구분**: 위 테스트·E2E는 모두 **로컬·모의 환경**(Mock fetch/KV/AI, dev-server 목 AI) 근거다. **실제 Cloudflare 런타임**(HTMLRewriter 추출, 실제 Workers AI/OpenRouter 호출, DoH, KV)은 **아직 미검증**이며 배포 후 첫 E2E로 실측한다. UI에는 결과 플래그(`🧪 로컬·모의 검증 · CF 실런타임 미검증`)·푸터 `#verifyStatus`·결과 노트로, README에는 이 절과 6·9절로 분리 표기한다. 단, `/api/health`가 **실서버 Workers AI**(`ai.workersAi=true`이고 모델이 로컬 목 `mock-heuristic · dev-server`가 아님)를 반환하면 결과 플래그를 `☁ 실서버 연결됨 · Workers AI`, 상단 상태를 `실서버 연결됨`, 푸터를 `실서버 연결됨 · Workers AI` 실응답 기준으로 바꿔 표시한다.
 
 ---
 
@@ -228,8 +228,9 @@ lens-reader/
 
 ## 5. AI 호출 (하이브리드)
 
-1. **무료 기본 경로 — Cloudflare Workers AI**: `env.AI.run(env.AI_MODEL, ...)`, 기본 모델 `@cf/openai/gpt-oss-20b`(중형, `wrangler.toml` vars로 교체 가능). 호출 전 KV 일일 예산 카운터(`budget:YYYY-MM-DD`, 기본 8,000 Neurons 상한·호출당 45 추정)를 같은 isolate 안에서 직렬화해 **예약(increment)** 하고, 소진 시 `429 budget_exhausted` + BYO 키/09:00(KST) 안내. KV 읽기·쓰기 실패 시에는 제한이 꺼지지 않도록 `503 budget_unavailable`로 닫는다(4-B절).
-2. **BYO API Key — OpenRouter**: UI `🔑 내 OpenRouter 키로 상위 모델 쓰기`에 키(·모델)를 입력하면 **기본은 페이지 세션 메모리에만** 보관한다(창을 닫거나 새로고침하면 삭제). “이 기기에 기억하기” 체크박스를 켜고 저장한 경우에만 `localStorage(urlLens.byo)`에 보관한다. 키는 요청 헤더 `X-OpenRouter-Key`로 **1회성 중계**(서버 저장·로그 X). 키가 있으면 예산과 무관하게 OpenRouter 사용, 모델은 body `model`(예: `google/gemini-2.5-flash`) 또는 `OPENROUTER_MODEL`.
+1. **무료 기본 경로 — Cloudflare Workers AI**: `env.AI.run(env.AI_MODEL, ...)`, 기본 모델 `@cf/openai/gpt-oss-20b`(중형, `wrangler.toml` vars로 교체 가능). 호출 전 KV 일일 예산 카운터(`budget:YYYY-MM-DD`, 기본 8,000 Neurons 상한·호출당 70 추정 = **전체 사용자 합산 약 114회/일**)를 같은 isolate 안에서 직렬화해 **예약(increment)** 하고, 소진 시 `429 budget_exhausted` + BYO 키/09:00(KST) 안내. KV 읽기·쓰기 실패 시에는 제한이 꺼지지 않도록 `503 budget_unavailable`로 닫는다(4-B절).
+   > ⚠️ **무료 AI는 일일 한도가 낮습니다(전체 사용자 합산 약 114회/일). 계속 사용하시려면 OpenRouter API 키(BYO)를 설정해 주세요.** — UI의 무료 한도 슬롯·상단 안내(`#freeLimitNote`)·BYO 패널(`🔑 API 키 설정 (계속 쓰기)`)·오류 카드(`budget_exhausted`·`custom_requires_byo`)·푸터(`#freeLimitFooter`)에 같은 문구를 표시한다.
+2. **BYO API Key — OpenRouter**: UI `🔑 API 키 설정 (계속 쓰기) — 내 OpenRouter API 키`에 키(·모델)를 입력하면 **기본은 페이지 세션 메모리에만** 보관한다(창을 닫거나 새로고침하면 삭제). “이 기기에 기억하기” 체크박스를 켜고 저장한 경우에만 `localStorage(urlLens.byo)`에 보관한다. 키는 요청 헤더 `X-OpenRouter-Key`로 **1회성 중계**(서버 저장·로그 X). 키가 있으면 예산과 무관하게 OpenRouter 사용, 모델은 body `model`(예: `google/gemini-2.5-flash`) 또는 `OPENROUTER_MODEL`.
 3. 키 미입력 시에도 데모(내장 샘플)/무료 경로로 동작한다. **단, `lens:'custom`(내 말투)의 원격 URL AI 렌더는 BYO 키 전용**이다 — 무료 Workers AI 예산을 보호하기 위해 BYO 키가 없으면 `403 custom_requires_byo`로 거부한다(샘플·붙여넣기 로컬 미리보기는 키 없이 무료).
 
 > 참고: Workers AI Free 10,000 Neurons/일은 매일 00:00 UTC(09:00 KST) 초기화. 모델·프롬프트에 따라 호출당 Neurons가 다르므로 `NEURONS_PER_CALL`·`DAILY_NEURON_BUDGET`은 배포 후 대시보드 실측으로 조정한다.
@@ -340,7 +341,7 @@ Pages 정적 사이트는 `/api/*`를 서버로 보내지 못하므로, `pages.d
 - **서비스 워커 캐시**: SHELL 정적 자산만 stale-while-revalidate로 재검증하므로 최신 JS/CSS는 백그라운드 갱신 후 다음 로드에 반영된다(오프라인은 마지막 캐시 사용). `SW_VERSION`을 올리면 옛 `lens-reader-*` 캐시는 activate에서 삭제된다.
 - **최근 본 글**은 메타데이터만 저장하므로 오프라인에서 다시 열 수 있는 것은 내장 샘플뿐이다(URL 글은 서버 연결이 필요).
 - **내 말투 미리보기**: 샘플/붙여넣기 모드에서는 사전 원고가 없어 AI가 아닌 규칙 기반 로컬 렌더로 보여 주며 UI에 “로컬 규칙 렌더”로 표시한다. 원격 URL의 AI 렌더는 서버 연결 시에만, 그리고 **OpenRouter BYO 키가 있을 때만** 동작한다(BYO 없이 `lens:'custom'` 요청 시 `403 custom_requires_byo`).
-- **무료 변환 남은 횟수**는 서버 일일 Neurons 예산 추정치(`NEURONS_PER_CALL=45` 가정)다. 교차 isolate 동시 요청에서는 약간 어긋날 수 있고, 캐시 응답·BYO 경로는 차감하지 않는다.
+- **무료 변환 남은 횟수**는 서버 일일 Neurons 예산 추정치(`NEURONS_PER_CALL=70` 기준 약 114회/일, 2026-12-30 wrangler.toml)다. 교차 isolate 동시 요청에서는 약간 어긋날 수 있고, 캐시 응답·BYO 경로는 차감하지 않는다.
 - 옵트아웃/삭제 요청 창구: `BLOCKED_DOMAINS` 환경변수 또는 KV `blocked:<hostname>` 추가 즉시 차단(셀프서비스 페이지는 v1.1).
 
 ---

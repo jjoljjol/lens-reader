@@ -388,6 +388,19 @@ body.has-result .composer { max-width: 1180px; margin-top: 4px; }
 .byo-remember input { width: 15px; height: 15px; accent-color: var(--brand, #4f46e5); }
 .byo-note { margin: 10px 0 0; line-height: 1.6; }
 
+/* ── 무료 AI 한도 안내 (계속 쓰려면 API 키 설정) ─────────── */
+.free-limit-note {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--warn-line); background: var(--warn-soft); color: var(--ink-2);
+  font-size: 12.5px; line-height: 1.6; text-align: left;
+}
+.free-limit-note b { color: var(--warn); }
+.free-limit-note strong { font-weight: 800; }
+.free-limit-note .free-limit-btn { flex: none; }
+.free-limit-note.is-set { border-color: var(--ok-line); background: var(--ok-soft); }
+.free-limit-note.is-set b { color: #047857; }
+
 /* ── Progress & error ───────────────────────────────────── */
 .progress {
   max-width: 940px;
@@ -446,6 +459,7 @@ body.has-result .errorbox { max-width: 1180px; }
 .errorbox .err-main { flex: 1; min-width: 0; }
 .errorbox .err-title { font-weight: 800; font-size: 15px; color: #991b1b; }
 .errorbox .err-msg { margin: 4px 0 0; font-size: 14px; color: #7f1d1d; line-height: 1.65; }
+.errorbox .err-hint { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--warn-line); background: var(--warn-soft); color: var(--ink-2); font-size: 12.5px; line-height: 1.6; }
 .errorbox .err-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .errorbox .err-code { font-family: var(--mono); font-size: 11.5px; color: #b91c1c; background: #fee2e2; padding: 1px 7px; border-radius: 6px; margin-left: 6px; font-weight: 600; }
 
@@ -893,6 +907,7 @@ kbd {
 .quota-pill {
   display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 999px;
   font-size: 12px; font-weight: 700; border: 1px solid var(--line); background: #fff; color: var(--muted); white-space: nowrap;
+  max-width: 380px; overflow: hidden; text-overflow: ellipsis;
 }
 .quota-pill.live { color: var(--brand-ink); background: var(--brand-soft); border-color: #e0e7ff; }
 .quota-pill.offline { color: var(--warn); background: var(--warn-soft); border-color: var(--warn-line); }
@@ -1123,6 +1138,7 @@ kbd {
 
 /* ── 반응형: v0.3 ───────────────────────────────────── */
 @media (max-width: 1020px) {
+  .quota-pill { display: none; }
   .result-grid.compare { grid-template-columns: minmax(0, 1fr); }
   .result-grid.compare .sidebar { grid-template-columns: minmax(0, 1fr); }
   .result-grid.compare.view-source .article-card { display: none; }
