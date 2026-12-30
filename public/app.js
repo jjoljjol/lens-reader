@@ -778,7 +778,9 @@
       var fm = (state.meta && state.meta.fact) || {};
       var rm = (state.meta && state.meta.render) || {};
       if (fm.cached || rm.cached) flags.push('<span class="flag">⚡ 24h 캐시</span>');
-      if (rm.mode === 'openrouter' || fm.mode === 'openrouter') {
+      if (rm.mode === 'custom' || fm.mode === 'custom') {
+        flags.push('<span class="flag brand">🔑 커스텀 엔드포인트 · ' + esc(rm.model || fm.model || '') + '</span>');
+      } else if (rm.mode === 'openrouter' || fm.mode === 'openrouter') {
         flags.push('<span class="flag brand">🔑 OpenRouter BYO · ' + esc(rm.model || fm.model || '') + '</span>');
       } else if (rm.model || fm.model) {
         flags.push('<span class="flag brand">☁ Workers AI · ' + esc(rm.model || fm.model) + '</span>');
@@ -805,8 +807,9 @@
       var rm = (state.meta && state.meta.render) || {};
       var fm = (state.meta && state.meta.fact) || {};
       var byo = rm.mode === 'openrouter' || fm.mode === 'openrouter';
+      var custom = rm.mode === 'custom' || fm.mode === 'custom';
       var model = rm.model || fm.model || '';
-      note = 'AI 렌더 · ' + (byo ? 'OpenRouter BYO 키' : 'Workers AI 무료 경로') + (model ? ' (' + model + ')' : '') +
+      note = 'AI 렌더 · ' + (custom ? '커스텀 엔드포인트 키' : byo ? 'OpenRouter BYO 키' : 'Workers AI 무료 경로') + (model ? ' (' + model + ')' : '') +
         '. 수치·단위·조건·표지 보존까지만 보장하며, 렌더링은 원문의 대체물이 아닌 읽기 보조입니다.' +
         (rm.note ? ' · ' + rm.note : '');
     }
