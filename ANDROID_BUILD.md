@@ -228,7 +228,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://url-lens-reader.jbpark1
   | 추적·광고 | 없음 (광고·분석·추적 SDK 없음) |
   | 권한 | `INTERNET` 하나만 사용 |
 
-- [ ] **개인정보처리방침 URL (필수 입력 항목)** — 아직 전용 공개 페이지가 없다. 제출 전에 공개 URL(예: 브랜드 홈페이지나 GitHub Pages 하위 경로)에 개인정보처리방침을 게시하고 Play Console에 입력한다. 위 데이터 안전 초안과 같은 내용(무가입·원문 미저장·24h 캐시·BYO 키 기기 저장·광고/추적 없음·문의처)을 담는다.
+- [ ] **개인정보처리방침 URL (필수 입력 항목)** — 공개 페이지 `public/privacy.html`을 추가했다(`docs/play-privacy-policy` PR, 머지·배포 후 **`https://url-lens-reader.jbpark1121.workers.dev/privacy.html`**로 공개). 위 데이터 안전 초안과 같은 내용(무가입·원문 미저장·24h 캐시·BYO 키 기기 저장·무료 한도 약 114회/일·공유 시트 차이·광고/추적 없음·문의처)을 담았으니 Play Console에는 배포 후 이 URL을 입력한다.
 
 ---
 

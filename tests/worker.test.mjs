@@ -183,7 +183,7 @@ test('/api/health: 200 · 상태/모델/한도 반환 · 보안 헤더', async (
   const j = await jsonOf(res);
   assert.equal(j.ok, true);
   assert.equal(j.ai.workersAi, true);
-  assert.equal(j.ai.byoProvider, 'openrouter');
+  assert.equal(j.ai.byoProvider, 'openrouter+custom');
   assert.equal(j.limits.maxResponseBytes, 2 * 1024 * 1024);
   assert.equal(j.limits.maxRedirects, 3);
 });
