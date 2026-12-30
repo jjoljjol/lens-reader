@@ -32,7 +32,7 @@
       <span class="brand-app">URL Lens Reader</span>
     </a>
     <div class="topbar-right">
-      <span id="quotaPill" class="quota-pill" title="오늘의 무료 변환 한도">무료 변환 한도 확인 중</span>
+      <span id="quotaPill" class="quota-pill" title="무료 AI는 일일 한도가 낮습니다(전체 사용자 합산 약 114회/일). 계속 사용하시려면 OpenRouter API 키(BYO)를 설정해 주세요.">무료 변환 한도 확인 중</span>
       <button type="button" id="installBtn" class="icon-btn hidden" title="앱으로 설치" aria-label="앱으로 설치">📲<span class="ib-label"> 설치</span></button>
       <button type="button" id="themeToggle" class="icon-btn" title="다크/라이트 테마 전환 (T)" aria-label="다크/라이트 테마 전환">🌙</button>
       <span id="apiStatus" class="status-pill offline" title="API 연결 상태">
@@ -60,6 +60,10 @@
     </section>
 
     <section class="composer card" id="composer" aria-label="URL 또는 텍스트 입력">
+      <p class="free-limit-note" id="freeLimitNote" role="note">
+        <span>⚠️ <b>무료 AI는 일일 한도가 낮습니다</b> — 전체 사용자 합산 약 <strong data-free-approx>114</strong>회/일. 계속 사용하시려면 <b>OpenRouter API 키(BYO)</b>를 설정해 주세요.</span>
+        <button type="button" class="btn primary small free-limit-btn" id="openByoBtn">🔑 API 키 설정 (계속 쓰기)</button>
+      </p>
       <div class="mode-tabs" role="tablist" aria-label="입력 방식">
         <button type="button" class="mode-tab active" data-mode="url" role="tab" aria-selected="true">🔗 URL로 읽기</button>
         <button type="button" class="mode-tab" data-mode="paste" role="tab" aria-selected="false">📋 텍스트 붙여넣기</button>
@@ -96,7 +100,7 @@
       <p class="muted small hidden" id="shareNote" role="note"></p>
 
       <details class="byo" id="byoDetails">
-        <summary>🔑 내 OpenRouter 키로 상위 모델 쓰기 <span class="muted small">(선택 · 기본은 페이지 메모리에만 보관, 창을 닫으면 삭제)</span></summary>
+        <summary>🔑 API 키 설정 (계속 쓰기) — 내 OpenRouter API 키 <span class="muted small">(선택 · 기본은 페이지 메모리에만 보관, 창을 닫으면 삭제)</span></summary>
         <div class="byo-grid">
           <label class="field field-key"><span>OpenRouter API Key</span>
             <input id="byoKey" type="password" placeholder="sk-or-v1-…" autocomplete="off" spellcheck="false">
@@ -116,7 +120,7 @@
           </div>
         </div>
         <label class="byo-remember"><input type="checkbox" id="byoRemember"> 이 기기에 기억하기 <span class="muted small">(localStorage에 저장 · 공용 PC에서는 켜지 마세요)</span></label>
-        <p class="muted small byo-note">키는 기본적으로 이 페이지 메모리에만 있어 창을 닫거나 새로고침하면 사라집니다. ‘이 기기에 기억하기’를 체크하고 저장한 경우에만 이 브라우저의 localStorage에 보관합니다. 키는 AI 요청 1회성으로만 서버로 전달되며, 서버에 저장하거나 로그에 남기지 않습니다. 비워 두면 무료 Workers AI 경로로 동작합니다.</p>
+        <p class="muted small byo-note">키는 기본적으로 이 페이지 메모리에만 있어 창을 닫거나 새로고침하면 사라집니다. ‘이 기기에 기억하기’를 체크하고 저장한 경우에만 이 브라우저의 localStorage에 보관합니다. 키는 AI 요청 1회성으로만 서버로 전달되며, 서버에 저장하거나 로그에 남기지 않습니다. 비워 두면 무료 Workers AI 경로로 동작하지만, 무료 AI는 일일 한도가 낮습니다(전체 사용자 합산 약 <span data-free-approx>114</span>회/일). 계속 사용하시려면 OpenRouter API 키를 설정해 주세요.</p>
         <p class="muted small hidden" id="byoMigrated">이전 버전이 브라우저에 저장해 둔 키를 이 페이지 메모리로 옮기고 브라우저 저장소에서는 지웠습니다. 기기에 기억하려면 ‘이 기기에 기억하기’를 체크하고 저장하세요.</p>
       </details>
     </section>
@@ -187,6 +191,7 @@
       </div>
       <p>이 글은 원문의 구조화·요약이며, 표현은 AI가 카트리지에 맞춰 다시 쓴 것입니다. 원문이 본체이며, 복사·내려받기는 개인 열람용입니다. 공개 게시·재판매를 금지합니다.</p>
       <p class="muted small">무가입 · 광고/추적 스크립트 없음 · <code>noindex</code> · 수치·단위·조건·표지 보존까지만 보장(NLI 의미 대조는 v1.1)</p>
+      <p class="muted small" id="freeLimitFooter">💡 무료 AI는 일일 한도가 낮습니다(전체 사용자 합산 약 <span data-free-approx>114</span>회/일). 계속 사용하시려면 OpenRouter API 키(BYO)를 설정해 주세요.</p>
       <p class="muted small shortcuts-hint">⌨️ 단축키: <kbd>1</kbd>~<kbd>4</kbd> 렌즈 전환 · <kbd>5</kbd> 내 말투 · <kbd>D</kbd> 원문↔렌즈 나란히 비교 · <kbd>T</kbd> 테마 · <kbd>Esc</kbd> 패널 닫기</p>
       <p class="muted small">저장 위치: OpenRouter 키(직접 저장한 경우만)·내 말투 카트리지·최근 본 글 메타데이터·테마 설정은 이 브라우저 localStorage에만 있고 서버로 저장되지 않습니다. 직접 입력창에 붙여넣은 텍스트는 원격 AI를 호출하지 않으면 서버로 보내지 않습니다. 다만 Android 공유 시트로 공유하면 URL·텍스트가 <code>GET /?url=&amp;text=</code> 요청 주소에 실려 호스팅 엣지·액세스 로그에 닿을 수 있으니, 민감한 비공개 텍스트는 공유 시트 대신 직접 붙여넣어 주세요.</p>
       <div class="verify-status" id="verifyStatus">

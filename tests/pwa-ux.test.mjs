@@ -835,3 +835,68 @@ test('재리뷰 반영: 공유 시트 GET 로그 투명화 · custom BYO 전용 
   assert.match(smoke, /edgeCache/);
   assert.match(smoke, /Cache API 지속성 확인 가이드/);
 });
+
+/* ══ 8. 무료 AI 한도 안내 · 실서버 배지 회귀 (2026-12-30) ═══════ */
+test('무료 AI 한도 안내: "한도가 낮음 + 계속 쓰려면 OpenRouter API 키(BYO) 설정"을 한도 슬롯·상단 안내·BYO 패널·푸터·오류 카드·README에 일관되게 표시', () => {
+  const html = read('public/index.html');
+  const app = read('public/app.js');
+  const md = read('README.md');
+
+  // index.html — 상단 한도 슬롯 · 상시 안내 · BYO 패널 라벨 · 푸터
+  assert.match(html, /id="quotaPill"[^>]*title="[^"]*무료 AI는 일일 한도가 낮습니다/);
+  assert.match(html, /id="freeLimitNote"/);
+  assert.match(html, /<b>무료 AI는 일일 한도가 낮습니다<\/b>[^<]*전체 사용자 합산 약 <strong data-free-approx>114<\/strong>회\/일/);
+  assert.match(html, /계속 사용하시려면 <b>OpenRouter API 키\(BYO\)<\/b>를 설정해 주세요/);
+  assert.match(html, /id="openByoBtn"[^>]*>🔑 API 키 설정 \(계속 쓰기\)<\/button>/);
+  assert.match(html, /<summary>🔑 API 키 설정 \(계속 쓰기\) — 내 OpenRouter API 키/);
+  assert.match(html, /id="freeLimitFooter"[^>]*>💡 무료 AI는 일일 한도가 낮습니다/);
+  assert.match(html, /비워 두면 무료 Workers AI 경로로 동작하지만, 무료 AI는 일일 한도가 낮습니다/);
+
+  // app.js — 한도 슬롯 · 안내 함수 · BYO 버튼 · 오류 카드 힌트
+  assert.match(app, /function freeLimitNotice\(\)/);
+  assert.match(app, /무료 AI는 일일 한도가 낮습니다\(전체 사용자 합산 약 ' \+ freeDailyApprox\(\) \+ '회\/일\)\. 계속 사용하시려면 OpenRouter API 키\(BYO\)를 설정해 주세요\./);
+  assert.match(app, /FREE_DAILY_APPROX_DEFAULT = 114/);
+  assert.match(app, /'회 남음 · 계속 쓰려면 API 키'/);
+  assert.match(app, /'회 · 계속 쓰려면 API 키'/);
+  assert.match(app, /data-err-action="byo">🔑 API 키 설정 \(계속 쓰기\)</);
+  assert.match(app, /class="err-hint">💡 ' \+ esc\(freeLimitNotice\(\)\)/);
+  assert.match(app, /budget_exhausted: '오늘의 무료 AI 한도를 다 썼습니다 — API 키를 설정하면 계속 쓸 수 있습니다'/);
+  // custom 렌즈 안내도 같은 메시지 + 기존 필수 문구 유지
+  assert.match(app, /'내 말투 AI 렌더는 OpenRouter BYO 키 전용입니다\. ' \+ freeLimitNotice\(\) \+ ' OpenRouter 키를 입력한 뒤 다시 시도해 주세요\.'/);
+  // BYO 키 저장/삭제 시 안내 상태 동기화
+  assert.match(app, /function syncByoNotice\(\)/);
+  assert.match(app, /OpenRouter API 키가 설정되었습니다/);
+
+  // README — 같은 취지 한 줄
+  assert.match(md, /무료 AI는 일일 한도가 낮습니다\(전체 사용자 합산 약 114회\/일\)\. 계속 사용하시려면 OpenRouter API 키\(BYO\)를 설정해 주세요\./);
+  assert.match(md, /🔑 API 키 설정 \(계속 쓰기\) — 내 OpenRouter API 키/);
+});
+
+test('실서버 배지: /api/health 가 실제 Workers AI(mock 아님)일 때만 "실서버 연결됨 · Workers AI", 로컬·모의/오프라인에서는 기존 "로컬·모의 검증 · CF 실런타임 미검증" 유지', () => {
+  const app = read('public/app.js');
+
+  // 실서버 판별: online + ai.workersAi + 모델명이 목(mock/dev-server/heuristic)이 아닐 것
+  assert.match(app, /function isRealWorkersAi\(\)/);
+  assert.match(app, /if \(!state\.online \|\| !ai\.workersAi\) return false;/);
+  assert.match(app, /if \(!m \|\| \/mock\|dev-server\|heuristic\/i\.test\(m\)\) return false;/);
+  assert.match(app, /var real = isRealWorkersAi\(\);/);
+  assert.match(app, /real \? '실서버 연결됨' : \(state\.online \? '로컬 모의 서버' : '로컬 체험 모드'\)/);
+
+  // 결과 플래그: 실서버 / 모의 분기
+  assert.match(app, /if \(isRealWorkersAi\(\)\) \{\s*flags\.push\('<span class="flag ok" id="envFlag"[^>]*>☁ 실서버 연결됨 · Workers AI<\/span>'\);/);
+  assert.match(app, /\} else \{\s*flags\.push\('<span class="flag env" id="envFlag"[^>]*>🧪 로컬·모의 검증 · CF 실런타임 미검증<\/span>'\);/);
+
+  // 푸터 verifyStatus · 결과 노트도 실서버/모의 분기
+  assert.match(app, /function renderVerifyStatus\(\)/);
+  assert.match(app, /<b>실서버 연결됨 · Workers AI<\/b> — Cloudflare Workers <code>\/api\/health<\/code> 실응답 확인/);
+  assert.match(app, /<b>로컬·모의 환경 검증 완료<\/b>/);
+  assert.match(app, /<b>실제 Cloudflare 런타임 미검증<\/b>/);
+  assert.match(app, /· 검증 환경: Cloudflare Workers 실서버\(Workers AI\) \/api\/health 실응답 기준\./);
+  assert.match(app, /· 검증 환경: 로컬·모의 테스트 통과, 실제 Cloudflare 런타임은 배포 후 미검증\./);
+
+  // 실서버 판별 회귀 — 목 모델명은 실서버로 보지 않는다(실제 health 응답 형태 그대로)
+  const isMockModel = (m) => !m || /mock|dev-server|heuristic/i.test(m);
+  assert.equal(isMockModel('mock-heuristic (dev-server)'), true, 'dev-server 목 모델');
+  assert.equal(isMockModel('@cf/openai/gpt-oss-20b'), false, '실서버 Workers AI 모델');
+  assert.equal(isMockModel(''), true, '모델 미상');
+});

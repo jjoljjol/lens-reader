@@ -100,6 +100,24 @@ def main():
             page.screenshot(path=str(OUT / 'url_reader_landing_desktop_v2.png'))
             checks['landing_online_status'] = page.inner_text('#apiStatus .label')
 
+            # 무료 AI 한도 안내(무료는 한도가 낮음 + 계속 쓰려면 OpenRouter API 키 설정) + BYO 패널 열기 버튼
+            checks['landing_free_limit_note'] = page.inner_text('#freeLimitNote')
+            checks['landing_free_limit_footer'] = page.inner_text('#freeLimitFooter')
+            checks['landing_quota_pill'] = page.inner_text('#quotaPill')
+            checks['landing_byo_summary'] = page.inner_text('#byoDetails summary')
+            assert '무료 AI는 일일 한도가 낮습니다' in checks['landing_free_limit_note'], checks
+            assert '전체 사용자 합산 약' in checks['landing_free_limit_note'] and '회/일' in checks['landing_free_limit_note'], checks
+            assert 'OpenRouter API 키(BYO)' in checks['landing_free_limit_note'] and '계속 사용하시려면' in checks['landing_free_limit_note'], checks
+            assert '기본은 페이지 메모리에만' not in checks['landing_free_limit_note'], checks
+            assert '무료 AI는 일일 한도가 낮습니다' in checks['landing_free_limit_footer'], checks
+            assert '계속 쓰려면 API 키' in checks['landing_quota_pill'] or '무료 변환' in checks['landing_quota_pill'], checks
+            assert 'API 키 설정 (계속 쓰기)' in checks['landing_byo_summary'], checks
+            page.click('#openByoBtn')
+            page.wait_for_timeout(500)
+            checks['landing_byo_open_focus'] = page.evaluate("document.querySelector('#byoDetails').open && document.activeElement && document.activeElement.id === 'byoKey'")
+            assert checks['landing_byo_open_focus'], checks
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), 'desktop landing horizontal overflow'
+
             # 내장 샘플 로드
             page.goto(base + '/?sample=issue40', wait_until='networkidle')
             page.wait_for_selector('#result:not(.hidden) .lock-big')
@@ -335,7 +353,11 @@ def main():
             apage.click('#urlSubmit')
             apage.wait_for_selector('#errorBox:not(.hidden) .err-code')
             checks['ai_flow_error_code'] = apage.inner_text('#errorBox .err-code')
+            checks['ai_flow_error_hint'] = apage.inner_text('#errorBox .err-hint')
+            checks['ai_flow_error_byo_btn'] = apage.inner_text('#errorBox [data-err-action="byo"]')
             assert checks['ai_flow_error_code'] == 'budget_exhausted', checks
+            assert '무료 AI는 일일 한도가 낮습니다' in checks['ai_flow_error_hint'] and 'OpenRouter API 키(BYO)' in checks['ai_flow_error_hint'], checks
+            assert 'API 키 설정 (계속 쓰기)' in checks['ai_flow_error_byo_btn'], checks
             apage.click('#errorBox [data-err-action="byo"]')
             apage.wait_for_timeout(600)
             checks['ai_flow_byo_open_focus'] = apage.evaluate("document.querySelector('#byoDetails').open && document.activeElement && document.activeElement.id === 'byoKey'")
@@ -356,6 +378,40 @@ def main():
             assert 'OpenRouter BYO 키 전용' in checks['ai_flow_custom_error_msg'], checks
             assert checks['ai_flow_custom_byo_focus'], checks
             assert checks['ai_flow_custom_no_request'], checks
+
+            # 실서버(/api/health 가 실제 Workers AI) 연결 시: 실서버 배지로 바뀐다(모의 배지·문구는 사라짐)
+            rctx = browser.new_context(viewport={'width': 1440, 'height': 900})
+            rpage = rctx.new_page()
+            rpage.on('console', lambda m: console_errors.append('real-server: ' + m.text) if m.type == 'error' else None)
+            rpage.on('pageerror', lambda e: page_errors.append('real-server: ' + str(e)))
+
+            def handle_health(route):
+                route.fulfill(status=200, content_type='application/json', body=json.dumps({
+                    'ok': True, 'name': 'AIorSI URL Lens Reader API', 'version': '0.3.0',
+                    'ai': {'workersAi': True, 'model': '@cf/openai/gpt-oss-20b', 'openrouterDefaultModel': 'openai/gpt-4o-mini', 'byoProvider': 'openrouter'},
+                    'storage': {'edgeCache': True, 'kv': True},
+                    'limits': {'dailyFreeCallsApprox': 114, 'neuronsPerCall': 70, 'dailyNeuronBudget': 8000},
+                    'time': '2026-12-30T01:00:00.000Z',
+                }, ensure_ascii=False))
+
+            rpage.route('**/api/health', handle_health)
+            rpage.goto(base + '/?sample=issue40', wait_until='networkidle')
+            rpage.wait_for_selector('#result:not(.hidden) .lock-big')
+            wait_eval(rpage, "window.__urlLens.state.online && document.querySelector('#apiStatus').classList.contains('online')")
+            rpage.wait_for_timeout(400)
+            checks['real_status'] = rpage.inner_text('#apiStatus .label')
+            checks['real_env_flag'] = rpage.inner_text('#envFlag')
+            checks['real_verify_status'] = rpage.inner_text('#verifyStatus')
+            checks['real_result_note'] = rpage.inner_text('#resultNote')
+            checks['real_quota_pill'] = rpage.inner_text('#quotaPill')
+            checks['real_free_approx'] = rpage.evaluate("document.querySelector('#freeLimitNote [data-free-approx]').textContent")
+            assert checks['real_status'] == '실서버 연결됨', checks
+            assert '실서버 연결됨 · Workers AI' in checks['real_env_flag'] and '미검증' not in checks['real_env_flag'], checks
+            assert '실서버 연결됨 · Workers AI' in checks['real_verify_status'] and '로컬·모의 환경 검증 완료' not in checks['real_verify_status'], checks
+            assert 'Cloudflare Workers 실서버' in checks['real_result_note'] and '미검증' not in checks['real_result_note'], checks
+            assert '계속 쓰려면 API 키' in checks['real_quota_pill'] and '114' in checks['real_quota_pill'], checks
+            assert checks['real_free_approx'] == '114', checks
+            rctx.close()
 
             # 공유 시트 GET ?text= 로 열면 공유 로그 노출 안내(#shareNote)가 보인다
             spage = a_ctx.new_page()
