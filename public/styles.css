@@ -104,13 +104,15 @@ a { color: var(--brand-ink); }
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
-  color: #fff;
-  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 45%, #0ea5e9 100%);
-  box-shadow: 0 6px 16px -6px rgba(79, 70, 229, .65);
+  border-radius: 8px;
+  color: #fbfbfe;
+  background: linear-gradient(135deg, #be3a4c 0%, #6d448f 50%, #2d5da1 100%);
+  box-shadow: 0 6px 16px -6px rgba(109, 68, 143, .7);
   flex: none;
+  overflow: hidden;
 }
-.brand-mark.small { width: 22px; height: 22px; border-radius: 7px; }
+.brand-mark svg { display: block; width: 100%; height: 100%; }
+.brand-mark.small { width: 22px; height: 22px; border-radius: 6px; }
 .brand-name { font-weight: 800; letter-spacing: -.01em; font-size: 16px; }
 .brand-word { font-family: "Pretendard Variable", Pretendard, "Liberation Sans", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", Arial, sans-serif; font-weight: 700; letter-spacing: -.02em; font-size: 17.5px; color: var(--ink); white-space: nowrap; }
 .brand-wi { color: var(--brand-wi); font-weight: 700; }

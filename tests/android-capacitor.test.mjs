@@ -193,7 +193,8 @@ test('Android 리소스: 앱 이름 혜안 WiseyE · 브랜드 아이콘/스플�
   assert.match(strings, /<string name="title_activity_main">혜안 WiseyE<\/string>/);
   assert.match(strings, /<string name="package_name">com\.aiorsi\.lensreader<\/string>/);
   const bg = read('android/app/src/main/res/values/ic_launcher_background.xml');
-  assert.match(bg, /#4F46E5/);
+  // WiseyE 3색 그라디언트(#be3a4c→#6d448f→#2d5da1) 중심 딥 플럼을 어댑티브 배경 단색으로 사용
+  assert.match(bg, /#6D448F/);
   for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
     for (const f of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {
       assert.ok(exists(`android/app/src/main/res/mipmap-${d}/${f}`), `mipmap-${d}/${f}`);

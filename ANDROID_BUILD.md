@@ -68,7 +68,7 @@ Cloudflare Worker  https://url-lens-reader.jbpark1121.workers.dev
 | `android/app/src/main/AndroidManifest.xml` | `ACTION_SEND` + `DEFAULT` + `text/plain` 공유 시트, `singleTask`, `adjustResize`, cleartext 차단, `allowBackup=false`, `INTERNET`만 |
 | `android/.../MainActivity.java` | 공유 인텐트 → `?text=&title=` 쿼리로 앱 오리진 로드(`onNewIntent`, 콜드·웜 스타트 공통) + edge-to-edge WindowInsets 패딩 |
 | `android/app/build.gradle` | `android/key.properties`가 있을 때만 릴리스 서명 적용 |
-| `android/.../res/*` | 브랜드 아이콘(어댑티브 전경·라운드)·스플래시 11종, `#4F46E5` 배경 |
+| `android/.../res/*` | 브랜드 아이콘(어댑티브 전경·라운드)·스플래시 11종, `#6D448F` 배경 |
 | `scripts/make-android-icons.py` | 위 리소스 재생성기(Pillow) |
 | `tests/android-capacitor.test.mjs` | 설정·매니페스트·MainActivity·Worker 오리진·번들 CSP·문서 위생 테스트 |
 
@@ -122,7 +122,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - Chrome에서 글을 열고 **공유 → 혜안 WiseyE** 선택 → 앱이 뜨자마자 URL이 채워지고 추출이 시작되는가 (웜 스타트에서 다시 공유해도 같은 동작)
 - 긴 글을 공유 → 붙여넣기 칸에 채워지고 120자 이상이면 분석이 시작되는가
 - 상태 배지가 "실서버 연결됨"으로 바뀌는가 → 안 바뀌고 403이면 **4절 Worker 재배포가 아직 안 된 것**
-- 앱 아이콘(둥근/적응형)·스플래시가 브랜드(인디고→스카이 + 돋보기)로 보이는가
+- 앱 아이콘(둥근/적응형)·스플래시가 브랜드(WiseyE 3색 그라디언트 `#be3a4c→#6d448f→#2d5da1` + 02 Mirror E 심볼)로 보이는가
 
 ### 3.3 릴리스 서명 AAB
 
